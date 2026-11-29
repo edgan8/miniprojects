@@ -68,7 +68,9 @@ by the "max pairs" rule above.
 Within a trick, players also see the cards played so far in that trick.
 Unseen cards are 2 × decks minus played cards, minus my hand, and for the declarer minus the kitty.
 For everyone else, the unseen cards include the 8 kitty cards, which is why the "could an opponent trump this?"
-estimate spreads unseen suit cards over the other hands *and* the kitty. Every play in a game log records the rule that produced it (`why`), and the replay shows it.
+estimate spreads unseen suit cards over the other hands *and* the kitty. Every play in a game log records the rule that produced it (`why`), and the replay shows it. The viewer's
+"How players decide" tab draws these rules as decision ladders, with how often each fires across all simulated games
+(`simulate.py` counts them by rule code; see `rule_code` in `strategy.py`) and a link to an example in the replay.
 
 **Safe** means no opponent still to play can beat the play. Either it's the top card, pair or tractor still unseen
 and no opponent left is likely to trump it, or only partners are left to play.
@@ -90,11 +92,12 @@ An opponent is likely to trump if they have shown out of the suit, or if the uns
 **Lead**, first rule that applies:
 1. A friend holder leads the called card (only while its copy would still be the one that counts).
 2. The declarer, while the friend is unrevealed, leads low in the called suit.
-3. Lead from strength: a sure winner. A top tractor beats a top pair, which beats a top single.
-   It must be in a suit opponents can't trump. Trump winners are led first only when the declarer's side is long
-   in trump (≥ 1/3 of the hand), to pull trumps.
+3. Lead from strength: a sure winner, i.e. a top tractor, then pair, then single.
+   It must be in a non-trump suit opponents aren't likely to trump. Trump winners count here too when the declarer's
+   side is long in trump (≥ 1/3 of the hand), to pull trumps.
 4. Lead low into a suit a partner has shown out of.
-5. Otherwise lead the lowest non-trump, non-point card.
+5. A sure trump winner, if nothing above applies.
+6. Otherwise lead the lowest non-trump, non-point card.
 
 **Follow**, first rule that applies:
 1. A friend holder plays the called card if it's legal.

@@ -20,17 +20,30 @@ import statistics
 import time
 from multiprocessing import Pool
 
+from shengji.cards import cards_points
 from shengji.engine import Config, play_game
-from shengji.strategy import STRATEGIES
+from shengji.strategy import STRATEGIES, rule_code
 
 
 def _run_chunk(args):
     cfg_kw, strategy, seeds, keep_seeds = args
     cfg = Config(**cfg_kw)
     rows, full = [], []
+    rules = {}  # rule code -> [times used, times the player's team won that trick, by trick-phase]
     for seed in seeds:
         strs = [STRATEGIES[strategy](random.Random(seed * 1009 + i)) for i in range(cfg.players)]
-        g = play_game(cfg, strs, seed, record=seed in keep_seeds)
+        g = play_game(cfg, strs, seed, record=True)
+        d = set(g["defenders"])
+        for t in g["tricks"]:
+            wdef = t["winner"] in d
+            for pl in t["plays"]:
+                code = rule_code(pl.get("why"))
+                if code:
+                    r = rules.setdefault(code, [0, 0, 0, 0])
+                    r[0] += 1
+                    r[1] += (pl["player"] in d) == wdef
+                    r[2] += pl["player"] in d          # used by a defender
+                    r[3] += cards_points(pl["cards"])  # points this rule put on the table
         rows.append({
             "seed": seed,
             "att": g["attacker_points"],
@@ -48,7 +61,7 @@ def _run_chunk(args):
         })
         if seed in keep_seeds:
             full.append(g)
-    return rows, full
+    return rows, full, rules
 
 
 def summarize(rows, step):
@@ -98,13 +111,17 @@ def run_condition(players, decks, trump_rank, strategy, games, keep, workers, ki
     keep_seeds = set(range(keep))
     chunk = max(50, games // (workers * 4))
     jobs = [(cfg_kw, strategy, seeds[i:i + chunk], keep_seeds) for i in range(0, games, chunk)]
-    rows, full = [], []
+    rows, full, rules = [], [], {}
     with Pool(workers) as pool:
-        for r, f in pool.imap(_run_chunk, jobs):
+        for r, f, ru in pool.imap(_run_chunk, jobs):
             rows += r
             full += f
+            for k, v in ru.items():
+                acc = rules.setdefault(k, [0, 0, 0, 0])
+                for i in range(4):
+                    acc[i] += v[i]
     label = f"{players}p_{decks}d_rank{trump_rank}_{strategy}" + ("" if kitty_mult == "times2len" else f"_{kitty_mult}")
-    return label, cfg_kw, step, rows, full
+    return label, cfg_kw, step, rows, full, rules
 
 
 def main():
@@ -130,11 +147,13 @@ def main():
                     for km in a.kitty_mult:
                         tr_v = tr if tr == "random" else int(tr)
                         t0 = time.time()
-                        label, cfg_kw, step, rows, full = run_condition(
+                        label, cfg_kw, step, rows, full, rules = run_condition(
                             players, decks, tr_v, strategy, a.games, a.keep, a.workers, km)
                         s = summarize(rows, step)
                         cond = {"label": label, "config": cfg_kw, "strategy": strategy, "step": step,
-                                "stats": s, "rows": rows, "games_file": f"games_{label}.json"}
+                                "stats": s, "rows": rows, "games_file": f"games_{label}.json",
+                                "rules": {k: {"n": v[0], "team_won": v[1], "by_defender": v[2], "points": v[3]}
+                                          for k, v in sorted(rules.items())}}
                         summary["conditions"].append(cond)
                         with open(os.path.join(a.out, cond["games_file"]), "w") as f:
                             json.dump(full, f)

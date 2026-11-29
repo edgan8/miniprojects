@@ -133,6 +133,43 @@ button.primary { background: var(--ink); color: var(--bg); border-color: var(--i
 .kitty { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; }
 .note { font-size: 12px; color: var(--ink-2); }
 .empty { padding: 30px; text-align: center; color: var(--ink-2); }
+
+/* logic tab */
+.round { list-style: none; padding: 0; margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 6px; counter-reset: rnd; }
+.round li { counter-increment: rnd; display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 999px; padding: 5px 12px 5px 6px; font-weight: 500; }
+.round li::before { content: counter(rnd); display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%;
+  background: var(--ink); color: var(--bg); font-size: 11px; font-family: var(--f-mono); }
+.round li .sub { font-weight: 400; }
+.lg-top { margin-top: 12px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 16px; }
+@media (max-width: 860px) { .grid3 { grid-template-columns: 1fr; } }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 8px 0 0; }
+.kv dt { font-weight: 600; } .kv dd { margin: 0; color: var(--ink-2); min-width: 0; }
+.tag { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-2); }
+.no { color: var(--accent); font-weight: 600; }
+.formula { font-family: var(--f-mono); font-size: 12px; background: var(--bg); border-radius: 6px; padding: 8px 10px; margin: 6px 0; overflow-x: auto; }
+.ladder { list-style: none; padding: 0; margin: 12px 0 0; counter-reset: rule; }
+.ladder > li { counter-increment: rule; position: relative; padding: 0 0 14px 40px; }
+.ladder > li::before { content: counter(rule); position: absolute; left: 0; top: 0; width: 26px; height: 26px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--panel); border: 2px solid var(--ink); font-family: var(--f-mono); font-size: 12px; font-weight: 600; }
+.ladder > li::after { content: ""; position: absolute; left: 13px; top: 28px; bottom: 2px; width: 2px; background: var(--line-2); }
+.ladder > li:last-child::after { display: none; }
+.ladder > li.final::before { background: var(--ink); color: var(--bg); }
+.rule { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: var(--panel); }
+.rule h3 { margin: 0 0 6px; font-size: .95rem; }
+.rule .if, .rule .then { display: grid; grid-template-columns: 44px 1fr; gap: 6px; margin: 3px 0; }
+.rule .then div:last-child { font-weight: 500; }
+.rule .detail { font-size: 12px; color: var(--ink-2); margin: 6px 0 0; }
+.use { display: grid; grid-template-columns: minmax(60px, 140px) minmax(0, 1fr); gap: 4px 10px; align-items: center; margin-top: 8px; font-size: 12px; }
+.use .bar { height: 8px; }
+.use .bar > i { background: var(--ink-2); }
+.use .stat { font-family: var(--f-mono); color: var(--ink-2); min-width: 0; }
+.use .stat b { color: var(--ink); font-weight: 500; }
+.ex { margin-top: 8px; font-size: 12px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ex button { padding: 2px 8px; font-size: 12px; }
+.ex .why { color: var(--ink-2); font-style: italic; }
+.nextno { font-size: 11px; color: var(--ink-2); margin: 4px 0 0; }
 @media (prefers-reduced-motion: no-preference) { .score .track i { transition: width .2s ease; } }
 </style>
 
@@ -143,6 +180,7 @@ button.primary { background: var(--ink); color: var(--bg); border-color: var(--i
     <nav class="tabs" aria-label="Views">
       <a href="#dist" id="tab-dist">Distributions</a>
       <a href="#replay" id="tab-replay">Replay</a>
+      <a href="#logic" id="tab-logic">How players decide</a>
     </nav>
   </header>
 
@@ -166,6 +204,23 @@ button.primary { background: var(--ink); color: var(--bg); border-color: var(--i
         <div class="chart" id="hist"></div>
         <div class="tscroll" style="margin-top:10px"><table id="brk"></table></div>
       </div>
+    </div>
+  </section>
+
+  <section id="view-logic" hidden>
+    <p class="lede">The <b>greedy</b> player's full decision logic. Each list is checked from the top and the <b>first rule that applies</b> decides the play.
+      The bars show how often each rule fires across all simulated games. <b>Team won</b> is how often the player's team then took the trick.
+      Use the examples to open that exact moment in the replay.</p>
+    <div class="controls"><label for="lg-cond" class="sub">Statistics from</label><select id="lg-cond"></select></div>
+    <ol class="round" id="lg-round"></ol>
+    <div class="grid2 lg-top">
+      <div class="panel" id="lg-memory"></div>
+      <div class="panel" id="lg-defs"></div>
+    </div>
+    <div class="grid3" id="lg-setup"></div>
+    <div class="grid2">
+      <div class="panel"><h2>Leading a trick</h2><div class="sub" id="lg-lead-n"></div><ol class="ladder" id="lg-lead"></ol></div>
+      <div class="panel"><h2>Following</h2><div class="sub" id="lg-follow-n"></div><ol class="ladder" id="lg-follow"></ol></div>
     </div>
   </section>
 
@@ -465,16 +520,125 @@ function renderGame() {
   host.append(el("div", { class: "tscroll" }, tl));
 }
 
+// ---------- logic tab (mirrors shengji/strategy.py)
+const ROUND = [["Deal", "20–25 cards each, 8 to the kitty"], ["Sealed bid", "decides declarer and trump"], ["Kitty", "declarer swaps 8 cards"],
+  ["Friend call", "declarer names a card"], ["Tricks", "lead, then everyone follows"]];
+const SETUP = [
+  { h: "Sealed bid", rows: [
+    ["Bid", "your longest suit among suits where you hold a trump-rank card, as (suit length, # rank cards of that suit)"],
+    ["Winner", "longest suit → more rank cards → earlier in draw order"],
+    ["Seen by players", "only the result: declarer and trump suit. No-trump never happens."]] },
+  { h: "Kitty (declarer)", rows: [
+    ["Bury", "the 8 weakest cards"],
+    ["Weakest", "non-trump before trump → non-point before point → lowest rank"],
+    ["Not done", "no attempt to void short suits"]] },
+  { h: "Friend call (declarer)", rows: [
+    ["Call", "the first copy of the highest non-trump rank (A, then K, …) that the declarer holds no copy of, in hand or kitty"],
+    ["Suit", "prefer a suit the declarer still holds cards in, so it can lead toward the friend"],
+    ["Fallback", "the second copy of a card held once"]] },
+];
+const MEMORY = [
+  ["Played cards", "how many copies of each card have been played. Not who played them, not when."],
+  ["Voids", "for each player, the suits they have shown out of"],
+  ["Teams", "declarer, the friend call, and who has been revealed as a friend"],
+  ["Kitty", "the declarer only: the cards it buried"],
+  ["This trick", "the cards played so far in the current trick, in order"],
+  ["Not kept", "trick history, other players' bids, anything else"],
+];
+const LEAD = [
+  { code: "lead.reveal", h: "Reveal as the friend", if: "I hold the called card and my copy would be the one that counts", then: "Lead the called card",
+    d: "A player holding one of two copies isn't sure to be the friend, so otherwise it plays as an attacker." },
+  { code: "lead.toward_friend", h: "Lead toward the friend", if: "I'm the declarer, the friend isn't revealed, and I hold cards in the called suit", then: "Lead my lowest card of that suit, non-point first",
+    d: "The friend can then win the trick with the called card and reveal itself." },
+  { code: ["lead.sure_winner", "lead.pull_trumps"], h: "Lead from strength", if: "I hold a sure winner: a top tractor, pair or single in a non-trump suit no opponent is likely to trump. Trump winners count here when my side is the declarer's and I'm long in trump (≥ ⅓ of my hand): pulling trumps.",
+    then: "Lead it: tractor before pair before single, more points first",
+    d: "Split below into non-trump sure winners and pulling trumps." },
+  { code: "lead.partner_void", h: "Feed a partner's void", if: "A partner has shown out of a suit I hold (but not out of trump), and no opponent is likely to trump it", then: "Lead my lowest card there, non-point first" },
+  { code: "lead.trump_winner", h: "Sure trump winner", if: "Nothing above applies but I hold a top trump card, pair or tractor", then: "Lead it" },
+  { code: "lead.low", h: "Lose cheaply", if: "Nothing above applies", then: "Lead my lowest card: non-trump before trump, non-point before point, a single before breaking a pair, lowest rank", final: true },
+];
+const FOLLOW = [
+  { code: "follow.forced", h: "Only one option", if: "The follow rules leave one sensible play (e.g. I must play all my remaining cards of the led suit)", then: "Play it",
+    d: "Legal options come from the must-follow rules: every distinct winning-shaped play, plus a cheapest fill and a most-points fill." },
+  { code: "follow.reveal", h: "Reveal as the friend", if: "I hold the called card, my copy would count, and playing it is legal", then: "Play the called card" },
+  { code: "follow.feed_partner", h: "Add points to a safe partner", if: "A partner is winning the trick and their play is safe", then: "Play the most points, then the cheapest cards" },
+  { code: "follow.safe_win", h: "Take a safe win", if: "I can win safely, and the trick has points or my winner isn't a trump on a non-trump lead. Skipped when a partner is already winning a pointless trick.",
+    then: "Win with the cheapest safe winner, preferring one that captures a point card", d: "Cost = 30 per trump card + rank; score = cost − 3 × points." },
+  { code: "follow.contest", h: "Contest a big trick", if: "An opponent is winning, ≥ 10 points are already in the trick, and I can only win unsafely", then: "Play the cheapest winner that holds no points" },
+  { code: ["follow.partner_unsafe_low", "follow.low"], h: "Give nothing away", if: "Nothing above applies", then: "Play the fewest points, then the cheapest cards", final: true,
+    d: "Split below: a partner winning but not safely, or I can't win safely." },
+];
+const CODE_LABEL = { "lead.sure_winner": "non-trump sure winner", "lead.pull_trumps": "pulling trumps",
+  "follow.partner_unsafe_low": "partner winning, not safe", "follow.low": "can't win safely" };
+
+let lgCond = 0;
+function renderLogic() {
+  const c = SUMMARY.conditions[lgCond]; const R = c.rules || {}; const ex = c.rule_examples || {};
+  const rd = $("lg-round"); rd.innerHTML = "";
+  ROUND.forEach(([a, b]) => rd.append(el("li", {}, a, el("span", { class: "sub" }, b))));
+  const mem = $("lg-memory"); mem.innerHTML = "";
+  mem.append(el("h2", {}, "What a player remembers"), el("div", { class: "sub" }, "Between tricks this is all a player knows, apart from its own hand."),
+    el("dl", { class: "kv" }, MEMORY.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])));
+  const defs = $("lg-defs"); defs.innerHTML = "";
+  defs.append(el("h2", {}, "Definitions used by the rules"),
+    el("dl", { class: "kv" },
+      el("dt", {}, "Unseen"), el("dd", {}, "2 copies of each card − played − my hand − (the kitty, if I'm the declarer). For others the unseen cards include the 8 kitty cards."),
+      el("dt", {}, "Top"), el("dd", {}, "no unseen card ranks higher in the same suit. For pairs and tractors: no higher card has 2 unseen copies."),
+      el("dt", {}, "Likely to trump"), el("dd", {}, "an opponent still to play has shown out of the suit (but not out of trump), or on average holds fewer cards of the suit than the lead needs:",
+        el("div", { class: "formula" }, "unseen in suit × my hand size ÷ all unseen  <  cards led"),
+        "e.g. 4 unseen ♦, 16-card hands, 40 unseen (32 in hands + 8 kitty): 1.6 per hand. Enough to follow a single, not a pair."),
+      el("dt", {}, "Safe"), el("dd", {}, "only partners left to play, or the play is top and no opponent left is likely to trump. A trump played on a non-trump lead is safe if no opponent left is likely to over-trump, or it's the top trump."),
+      el("dt", {}, "Teams"), el("dd", {}, "before the friend is revealed, unknown players count as opponents. Holding one of two called copies doesn't make you the friend; holding all the copies needed does.")));
+  const st = $("lg-setup"); st.innerHTML = "";
+  SETUP.forEach(b => st.append(el("div", { class: "panel" }, el("h2", {}, b.h), el("dl", { class: "kv" }, b.rows.flatMap(([k, v]) => [el("dt", {}, k), el("dd", {}, v)])))));
+  ladder("lg-lead", "lg-lead-n", LEAD, "leads");
+  ladder("lg-follow", "lg-follow-n", FOLLOW, "follows");
+
+  function ladder(id, nid, rules, noun) {
+    const all = rules.flatMap(r => [].concat(r.code)); const total = all.reduce((s, k) => s + (R[k]?.n || 0), 0);
+    $(nid).textContent = `${total.toLocaleString()} ${noun} in ${c.stats.n.toLocaleString()} games`;
+    const ol = $(id); ol.innerHTML = "";
+    rules.forEach((r, i) => {
+      const codes = [].concat(r.code);
+      const box = el("div", { class: "rule" }, el("h3", {}, r.h),
+        el("div", { class: "if" }, el("span", { class: "tag" }, "If"), el("div", {}, r.if)),
+        el("div", { class: "then" }, el("span", { class: "tag" }, "Then"), el("div", {}, r.then)),
+        r.d ? el("p", { class: "detail" }, r.d) : null);
+      for (const k of codes) {
+        const v = R[k] || { n: 0, team_won: 0, points: 0 };
+        const share = total ? v.n / total : 0;
+        box.append(el("div", { class: "use" },
+          el("div", { class: "bar", title: `${pct(share)} of ${noun}` }, el("i", { style: `width:${Math.max(share * 100, v.n ? 0.6 : 0)}%` })),
+          el("span", { class: "stat" }, codes.length > 1 ? `${CODE_LABEL[k]} · ` : "", el("b", {}, pct(share)), ` of ${noun} · team won `, el("b", {}, v.n ? pct(v.team_won / v.n) : "–"),
+            ` · ${v.n ? (v.points / v.n).toFixed(1) : "–"} pts played`)));
+        const e = ex[k];
+        if (e) box.append(el("div", { class: "ex" },
+          el("button", { onclick: () => jumpTo(lgCond, e.game, e.trick) }, `Example: seed #${GAMES_SEED(e)} · trick ${e.trick + 1} · P${e.player}`),
+          el("span", { class: "why" }, `“${e.why}”`)));
+      }
+      if (!r.final) box.append(el("div", { class: "nextno" }, "Doesn't apply → check rule " + (i + 2)));
+      ol.append(el("li", { class: r.final ? "final" : "" }, box));
+    });
+  }
+}
+const GAMES_SEED = e => e.game; // stored games are seeds 0..N-1, in order
+async function jumpTo(ci, gi, ti) {
+  $("rp-cond").value = ci; cur.cond = ci;
+  const games = await loadGames(ci); cur.game = games[gi]; cur.step = ti;
+  location.hash = "#replay"; await renderList(); renderGame();
+}
+
 document.addEventListener("keydown", e => {
   if ($("view-replay").hidden || !cur.game || e.target.matches("input, select")) return;
   if (e.key === "ArrowRight") { cur.step++; renderGame(); } else if (e.key === "ArrowLeft") { cur.step--; renderGame(); }
 });
 
 function route() {
-  const v = location.hash === "#replay" ? "replay" : "dist";
-  $("view-dist").hidden = v !== "dist"; $("view-replay").hidden = v !== "replay";
-  $("tab-dist").setAttribute("aria-current", v === "dist" ? "page" : "false");
-  $("tab-replay").setAttribute("aria-current", v === "replay" ? "page" : "false");
+  const v = location.hash === "#replay" ? "replay" : location.hash === "#logic" ? "logic" : "dist";
+  for (const k of ["dist", "replay", "logic"]) {
+    $("view-" + k).hidden = v !== k;
+    $("tab-" + k).setAttribute("aria-current", v === k ? "page" : "false");
+  }
   if (v === "replay" && SUMMARY && !$("glist").children.length) renderList();
 }
 window.addEventListener("hashchange", route);
@@ -487,9 +651,12 @@ new MutationObserver(() => SUMMARY && (renderSurv(), renderHist())).observe(docu
   $("gen").textContent = `Simulated ${SUMMARY.generated}`;
   SUMMARY.conditions.forEach((c, i) => { if (c.strategy === "greedy") checked.add(i); });
   for (const id of ["hist-cond", "rp-cond"]) { const s = $(id); SUMMARY.conditions.forEach((c, i) => s.append(el("option", { value: i }, condName(c)))); }
+  SUMMARY.conditions.forEach((c, i) => { if (c.strategy === "greedy") $("lg-cond").append(el("option", { value: i }, condName(c))); });
+  lgCond = +$("lg-cond").value;
+  $("lg-cond").addEventListener("change", () => { lgCond = +$("lg-cond").value; renderLogic(); });
   $("hist-cond").addEventListener("change", renderHist);
   $("rp-cond").addEventListener("change", () => { cur.game = null; renderList(); });
   $("rp-sort").addEventListener("change", renderList);
-  renderStats(); renderSurv(); renderHist(); route();
+  renderStats(); renderSurv(); renderHist(); renderLogic(); route();
 })();
 </script>

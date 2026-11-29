@@ -246,10 +246,11 @@ class GreedyStrategy:
     #   1. friend holder (before reveal): lead the called card
     #   2. declarer (before reveal): lead low in the called suit, toward the friend
     #   3. lead from strength: a sure winner (top tractor > top pair > top single)
-    #      in a suit no opponent can trump; trump winners only when the
-    #      declarer's side is long in trump (pulling trumps) or nothing else wins
+    #      in a non-trump suit no opponent is likely to trump, or a trump winner
+    #      when the declarer's side is long in trump (pulling trumps)
     #   4. lead low into a suit a partner is void in, so they can trump it
-    #   5. otherwise lose cheaply: lowest non-point, non-trump card
+    #   5. a sure trump winner (nothing above applies)
+    #   6. otherwise lose cheaply: lowest non-trump, non-point card
     def lead(self, view: View):
         play, why = self._lead(view)
         self.reason = why
@@ -278,6 +279,8 @@ class GreedyStrategy:
         total = sum(hand.values())
         pulling = pub.declarer in kn.team and n_trump * 3 >= total
 
+        # score = (tier, strength): tier 3 = sure winner (non-trump, or trump while pulling trumps),
+        # tier 2 = lead into a partner's void, tier 1 = sure trump winner when nothing else applies
         best = None  # (score, play, why)
         def consider(score, play, why):
             nonlocal best
@@ -287,23 +290,28 @@ class GreedyStrategy:
         for s in suits:
             sc = Counter({c: v for c, v in hand.items() if v > 0 and trump.eff(c) == s})
             risk = lambda n: s != TRUMP and kn.ruff_risk(s, enemies, n)
-            # non-trump winners first; trump winners rank above them only when pulling trumps
-            adj = 0 if s != TRUMP else (5 if pulling else -100)
-            tag = "pull trumps with a sure winner" if s == TRUMP and pulling else "lead a sure winner"
+            if s != TRUMP:
+                tier, tag = 3, "lead a sure winner"
+            elif pulling:
+                tier, tag = 3, "pull trumps with a sure winner"
+            else:
+                tier, tag = 1, "lead a sure trump winner (nothing else applies)"
+            # strength within a tier: tractor > pair > single, then points; pulling trumps wins ties
+            bonus = 5 if s == TRUMP and pulling else 0
             for tr in longest_tractors(sc, trump, s):
                 play = [c for c in tr for _ in (0, 1)]
                 if kn.is_top(classify(play, trump)) and not risk(len(play)):
-                    consider(300 + 10 * len(tr) + adj, play, tag + " (tractor)")
+                    consider((tier, 300 + 10 * len(tr) + bonus), play, tag + " (tractor)")
             for c in pairs_in(sc, trump, s):
                 if kn.is_top(("pair", 1, s, trump.order(c))) and not risk(2):
-                    consider(200 + points(c) + adj, [c, c], tag + " (pair)")
+                    consider((tier, 200 + points(c) + bonus), [c, c], tag + " (pair)")
             for c in sc:
                 if kn.is_top(("single", 1, s, trump.order(c))) and not risk(1):
-                    consider(100 + points(c) + adj, [c], tag)
+                    consider((tier, 100 + points(c) + bonus), [c], tag)
             if s != TRUMP and not risk(1) and any(s in pub.voids[t] and TRUMP not in pub.voids[t] for t in teammates):
                 low = min(sc.elements(), key=lambda c: (points(c) > 0, trump.order(c)))
-                consider(50, [low], "lead low into a partner's void")
-        if best and best[0] > 0:
+                consider((2, 0), [low], "lead low into a partner's void")
+        if best:
             return best[1], best[2]
         cards = expand(hand)
         low = min(cards, key=lambda c: (trump.eff(c) == TRUMP, points(c) > 0, hand[c] >= 2, trump.order(c)))
@@ -409,3 +417,33 @@ class RandomStrategy(GreedyStrategy):
 
 
 STRATEGIES = {"greedy": GreedyStrategy, "random": RandomStrategy}
+
+
+# Stable rule codes for the reason strings above (used for audit statistics).
+# Order matters: first matching prefix wins.
+RULE_PREFIXES = [
+    ("lead.reveal", "reveal: lead the called card"),
+    ("lead.toward_friend", "lead low toward the called card"),
+    ("lead.sure_winner", "lead a sure winner"),
+    ("lead.trump_winner", "lead a sure trump winner"),
+    ("lead.pull_trumps", "pull trumps with a sure winner"),
+    ("lead.partner_void", "lead low into a partner's void"),
+    ("lead.low", "no sure winner: lead low"),
+    ("follow.forced", "forced"),
+    ("follow.reveal", "reveal: play the called card"),
+    ("follow.feed_partner", "partner P"),          # "... wins safely: add points" (checked below)
+    ("follow.safe_win", "safe win"),
+    ("follow.contest", "contest "),
+    ("follow.low", "can't win safely"),
+]
+
+
+def rule_code(why: str | None):
+    if not why:
+        return None
+    if why.startswith("partner P"):
+        return "follow.feed_partner" if "add points" in why else "follow.partner_unsafe_low"
+    for code, prefix in RULE_PREFIXES:
+        if why.startswith(prefix):
+            return code
+    return None

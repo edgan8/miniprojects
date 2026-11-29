@@ -7,6 +7,8 @@ import json
 import os
 import statistics
 
+from shengji.strategy import rule_code
+
 
 def breakdown(rows, key):
     """key(row) -> (sort_value, label). Groups are listed in sort_value order."""
@@ -43,6 +45,16 @@ def main():
             "kitty_bonus": breakdown(rows, lambda r: (0, "kitty bonus") if r["kitty_bonus"] > 0 else (1, "no bonus")),
         }
         games = json.load(open(os.path.join(a.results, c["games_file"])))[: a.games_per_condition]
+        # one example per rule from the stored games, preferring a trick with points at stake
+        ex = {}
+        for gi, g in enumerate(games):
+            for ti, t in enumerate(g["tricks"]):
+                for pl in t["plays"]:
+                    code = rule_code(pl.get("why"))
+                    if code and (code not in ex or (ex[code]["points"] == 0 and t["points"] > 0)):
+                        ex[code] = {"game": gi, "trick": ti, "player": pl["player"], "points": t["points"],
+                                    "why": pl["why"]}
+        c2["rule_examples"] = ex
         c2["games_file"] = f"games_{c['label']}.json"
         c2["games_kept"] = len(games)
         with open(os.path.join(a.out, c2["games_file"]), "w") as f:
