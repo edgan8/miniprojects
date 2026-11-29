@@ -1,0 +1,484 @@
+<meta charset="utf-8">
+<title>Find a Friend Simulator</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Spline+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a study table. Summary table + two charts on "Distributions"; game list rail + table view on "Replay". */
+:root {
+  --bg: #f6f6f3; --panel: #ffffff; --ink: #1d1f22; --ink-2: #5d6168; --line: #e1e2dc; --line-2: #c9cbc3;
+  --accent: #b8322a; --accent-soft: #f6e3e0;
+  --def: #257de0; --def-soft: #e3eefb; --att: #f47230; --att-soft: #fdebe1; --unk: #8a8d93;
+  --red-suit: #c0322b; --black-suit: #1d1f22; --trump-tint: #fff6db; --card-bg: #ffffff;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647;
+  --f-display: "Spline Sans", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Spline Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #16171a; --panel: #1f2125; --ink: #ececea; --ink-2: #9ea2a8; --line: #2e3136; --line-2: #42464d;
+  --accent: #e2675d; --accent-soft: #3a2422;
+  --def: #338ced; --def-soft: #1c2b3d; --att: #e76624; --att-soft: #3a2619; --unk: #80848b;
+  --red-suit: #ef6b62; --black-suit: #ececea; --trump-tint: #3a3320; --card-bg: #2a2c31;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #16171a; --panel: #1f2125; --ink: #ececea; --ink-2: #9ea2a8; --line: #2e3136; --line-2: #42464d;
+  --accent: #e2675d; --accent-soft: #3a2422;
+  --def: #338ced; --def-soft: #1c2b3d; --att: #e76624; --att-soft: #3a2619; --unk: #80848b;
+  --red-suit: #ef6b62; --black-suit: #ececea; --trump-tint: #3a3320; --card-bg: #2a2c31;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263;
+  color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 14px; line-height: 1.45; }
+.wrap { max-width: 1280px; margin: 0 auto; padding-block: 20px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+header.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 20px; margin-bottom: 14px; }
+h1 { font-family: var(--f-display); font-size: 1.5rem; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
+h1 .zh { color: var(--accent); font-weight: 600; margin-left: 6px; }
+h2 { font-family: var(--f-display); font-size: 1.05rem; font-weight: 600; margin: 0 0 4px; text-wrap: balance; }
+.sub { color: var(--ink-2); font-size: 0.85rem; }
+.mono { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+nav.tabs { display: flex; gap: 4px; margin-left: auto; }
+nav.tabs a { text-decoration: none; color: var(--ink-2); padding: 6px 12px; border-radius: 6px; font-weight: 500; }
+nav.tabs a[aria-current="page"] { background: var(--ink); color: var(--bg); }
+nav.tabs a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible, .glist button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; min-width: 0; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+@media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+.lede { max-width: 68ch; color: var(--ink-2); margin: 0 0 14px; }
+.lede b { color: var(--ink); font-weight: 600; }
+
+/* stats table */
+.tscroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: inherit; font-variant-numeric: tabular-nums; }
+th, td { text-align: right; padding: 7px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th:first-child, td:first-child, th.l, td.l { text-align: left; }
+th { font-weight: 500; color: var(--ink-2); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+tr.sel td { background: color-mix(in srgb, var(--accent-soft) 60%, transparent); }
+td .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; vertical-align: -1px; }
+.chk { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.fair { font-weight: 600; color: var(--accent); }
+
+/* charts */
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart text { fill: var(--ink-2); font-family: var(--f-mono); font-size: 11px; }
+.chart .grid line { stroke: var(--line); stroke-width: 1; }
+.chart .axis line, .chart .axis path { stroke: var(--line-2); }
+.tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line-2); border-radius: 6px;
+  padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.12); white-space: nowrap; z-index: 5; }
+.tip .row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 6px 0 4px; font-size: 12px; color: var(--ink-2); }
+.legend span i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 6px; vertical-align: 3px; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 8px; }
+select, input[type=number] { font: inherit; background: var(--panel); color: var(--ink); border: 1px solid var(--line-2); border-radius: 6px; padding: 5px 8px; max-width: 100%; }
+button { font: inherit; cursor: pointer; background: var(--panel); color: var(--ink); border: 1px solid var(--line-2); border-radius: 6px; padding: 5px 10px; }
+button:hover { border-color: var(--ink-2); }
+button.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+/* replay */
+.replay { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 16px; }
+@media (max-width: 900px) { .replay { grid-template-columns: 1fr; } }
+.glist { max-height: 70vh; overflow-y: auto; border-top: 1px solid var(--line); margin-top: 8px; }
+@media (max-width: 900px) { .glist { max-height: 240px; } }
+.glist button { display: grid; grid-template-columns: 56px 1fr auto; gap: 8px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line);
+  border-radius: 0; padding: 7px 6px; background: transparent; align-items: center; }
+.glist button[aria-current="true"] { background: var(--accent-soft); }
+.pill { font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 999px; letter-spacing: 0.02em; }
+.pill.def { background: var(--def-soft); color: var(--def); }
+.pill.att { background: var(--att-soft); color: var(--att); }
+.pill.unk { background: var(--line); color: var(--ink-2); }
+.bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--att); }
+
+.meta { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-bottom: 12px; }
+.meta div { min-width: 0; }
+.meta .k { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-2); }
+.meta .v { font-weight: 600; }
+.score { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center; margin: 4px 0 14px; }
+.score .tot { font-family: var(--f-mono); font-size: 1.4rem; font-weight: 500; }
+.score .def { color: var(--def); } .score .att { color: var(--att); text-align: right; }
+.score .track { height: 10px; border-radius: 5px; background: var(--def-soft); position: relative; overflow: hidden; min-width: 120px; }
+.score .track i { position: absolute; top: 0; right: 0; bottom: 0; background: var(--att); }
+.score .track b { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--ink); }
+.step { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 12px; }
+.step input[type=range] { flex: 1 1 160px; min-width: 120px; accent-color: var(--accent); }
+
+.seats { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; }
+.seat { border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: var(--panel); min-width: 0; border-top: 3px solid var(--unk); }
+.seat.def { border-top-color: var(--def); } .seat.att { border-top-color: var(--att); }
+.seat.lead { box-shadow: 0 0 0 2px var(--line-2) inset; }
+.seat.win { box-shadow: 0 0 0 2px var(--accent) inset; }
+.seat h3 { margin: 0 0 6px; font-size: 0.95rem; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.seat h3 .pts { margin-left: auto; font-family: var(--f-mono); font-weight: 500; color: var(--ink-2); }
+.played { min-height: 36px; display: flex; gap: 3px; flex-wrap: wrap; align-items: center; padding: 6px; border-radius: 6px; background: var(--bg); margin-bottom: 8px; }
+.played .lbl { font-size: 11px; color: var(--ink-2); margin-right: 4px; }
+.hand { display: flex; flex-wrap: wrap; gap: 2px; }
+.c { font-family: var(--f-mono); font-size: 12px; line-height: 1; padding: 4px 4px; border-radius: 4px; border: 1px solid var(--line-2); background: var(--card-bg);
+  color: var(--black-suit); min-width: 26px; text-align: center; font-weight: 500; }
+.c.r { color: var(--red-suit); }
+.c.t { background: var(--trump-tint); }
+.c.big { font-size: 14px; padding: 6px 6px; min-width: 32px; }
+.c.out { opacity: .22; }
+.c.hl { outline: 2px solid var(--accent); outline-offset: -1px; }
+.c.pt { font-weight: 700; }
+.tlog { margin-top: 16px; }
+.tlog td { font-size: 12px; vertical-align: middle; }
+.tlog tr { cursor: pointer; }
+.tlog tr.cur td { background: var(--accent-soft); }
+.tlog .cards { display: inline-flex; gap: 2px; flex-wrap: nowrap; }
+.kitty { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; }
+.note { font-size: 12px; color: var(--ink-2); }
+.empty { padding: 30px; text-align: center; color: var(--ink-2); }
+@media (prefers-reduced-motion: no-preference) { .score .track i { transition: width .2s ease; } }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <h1>Find a Friend Simulator<span class="zh">找朋友</span></h1>
+    <span class="sub" id="gen"></span>
+    <nav class="tabs" aria-label="Views">
+      <a href="#dist" id="tab-dist">Distributions</a>
+      <a href="#replay" id="tab-replay">Replay</a>
+    </nav>
+  </header>
+
+  <section id="view-dist">
+    <p class="lede">Each condition is a batch of simulated rounds. All players use the same automated strategy.
+      The <b>attackers</b> are everyone not on the declarer's team. With 2 decks the standard rule says they need <b>80 of 200</b> points to win.
+      The <b>50/50 threshold</b> is the score the attackers reach in about half the games.</p>
+    <div class="panel tscroll">
+      <table id="stats"></table>
+    </div>
+    <div class="grid2">
+      <div class="panel">
+        <h2>Chance the attackers reach a threshold</h2>
+        <div class="sub">P(attacker points ≥ T) for the conditions ticked in the table. The dashed line is the 80-point rule.</div>
+        <div class="legend" id="surv-legend"></div>
+        <div class="chart" id="surv"></div>
+      </div>
+      <div class="panel">
+        <h2>Attacker points, one condition</h2>
+        <div class="controls"><label for="hist-cond" class="sub">Condition</label><select id="hist-cond"></select></div>
+        <div class="chart" id="hist"></div>
+        <div class="tscroll" style="margin-top:10px"><table id="brk"></table></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="view-replay" hidden>
+    <div class="replay">
+      <div class="panel">
+        <h2>Games</h2>
+        <div class="controls">
+          <select id="rp-cond" aria-label="Condition"></select>
+          <select id="rp-sort" aria-label="Sort games">
+            <option value="seed">By seed</option>
+            <option value="att-desc">Most attacker points</option>
+            <option value="att-asc">Fewest attacker points</option>
+          </select>
+        </div>
+        <div class="sub" id="rp-count"></div>
+        <div class="glist" id="glist"></div>
+      </div>
+      <div class="panel" id="game"><div class="empty">Pick a game to replay it.</div></div>
+    </div>
+  </section>
+</div>
+
+<script>
+const SUITSYM = { S: "♠", H: "♥", D: "♦", C: "♣" };
+const RN = { 11: "J", 12: "Q", 13: "K", 14: "A" };
+const SER = ["--s1","--s2","--s3","--s4","--s5","--s6","--s7","--s8"];
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const $ = id => document.getElementById(id);
+const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (k === "class") e.className = v; else if (k === "html") e.innerHTML = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); }
+  for (const k of kids.flat()) if (k != null) e.append(k.nodeType ? k : document.createTextNode(k)); return e; };
+const pct = x => (100 * x).toFixed(1) + "%";
+
+let SUMMARY = null; const GAMES = {};
+let checked = new Set();
+
+// ---------- trump logic (mirrors shengji/cards.py)
+function makeTrump(t) {
+  const nat = [...Array(13)].map((_, i) => i + 2).filter(r => r !== t.rank);
+  const base = t.suit ? nat.length : 0;
+  const eff = c => (c === "SJ" || c === "BJ" || +c.slice(1) === t.rank || c[0] === t.suit) ? "T" : c[0];
+  const order = c => c === "SJ" ? base + (t.suit ? 2 : 1) : c === "BJ" ? base + (t.suit ? 3 : 2)
+    : +c.slice(1) === t.rank ? (c[0] === t.suit ? base + 1 : base) : nat.indexOf(+c.slice(1));
+  const sOrd = { S: 0, H: 1, C: 2, D: 3, T: 9 };
+  const sortKey = c => sOrd[eff(c)] * 100 + order(c);
+  return { eff, order, sortKey };
+}
+const pts = c => { if (c === "SJ" || c === "BJ") return 0; const r = +c.slice(1); return r === 5 ? 5 : (r === 10 || r === 13) ? 10 : 0; };
+function cardEl(c, tr, cls = "") {
+  let label, red = false;
+  if (c === "SJ") label = "jkr"; else if (c === "BJ") { label = "JKR"; red = true; }
+  else { const r = +c.slice(1); label = (RN[r] || r) + SUITSYM[c[0]]; red = c[0] === "H" || c[0] === "D"; }
+  const e = el("span", { class: `c ${red ? "r" : ""} ${tr && tr.eff(c) === "T" ? "t" : ""} ${pts(c) ? "pt" : ""} ${cls}`, title: `${label}${pts(c) ? ` · ${pts(c)} pts` : ""}${tr && tr.eff(c) === "T" ? " · trump" : ""}` }, label);
+  return e;
+}
+const cardName = c => c === "SJ" ? "small joker" : c === "BJ" ? "big joker" : (RN[+c.slice(1)] || c.slice(1)) + SUITSYM[c[0]];
+const ord = n => ["first","second","third","fourth"][n - 1] || n + "th";
+const condName = c => `${c.config.players} players · ${c.config.decks} decks · ${c.config.trump_rank === "random" ? "random trump rank" : "trump rank " + c.config.trump_rank} · ${c.strategy}`;
+
+// ---------- distributions
+function renderStats() {
+  const t = $("stats"); t.innerHTML = "";
+  t.append(el("thead", {}, el("tr", {},
+    el("th", {}, "Chart"), el("th", { class: "l" }, "Condition"), el("th", {}, "Games"), el("th", {}, "Mean ± sd"),
+    el("th", {}, "Median"), el("th", {}, "P10–P90"), el("th", {}, "Attackers ≥ 80"), el("th", {}, "50/50 threshold"), el("th", {}, "Kitty bonus"))));
+  const tb = el("tbody");
+  SUMMARY.conditions.forEach((c, i) => {
+    const s = c.stats;
+    const cb = el("input", { type: "checkbox", id: "chk-" + i, "aria-label": "Show " + condName(c) });
+    cb.checked = checked.has(i);
+    cb.addEventListener("change", () => { cb.checked ? checked.add(i) : checked.delete(i); renderStats(); renderSurv(); });
+    tb.append(el("tr", { class: checked.has(i) ? "sel" : "" },
+      el("td", {}, el("label", { class: "chk" }, cb, el("span", { class: "sw", style: `background:var(${SER[i % 8]})` }))),
+      el("td", { class: "l" }, condName(c)),
+      el("td", {}, s.n.toLocaleString()),
+      el("td", {}, `${s.mean.toFixed(1)} ± ${s.sd.toFixed(1)}`),
+      el("td", {}, s.quantiles["0.5"]),
+      el("td", {}, `${s.quantiles["0.1"]}–${s.quantiles["0.9"]}`),
+      el("td", {}, pct(s.p_attackers_win_default)),
+      el("td", { class: "fair" }, s.fair_threshold),
+      el("td", {}, pct(s.p_kitty_bonus))));
+  });
+  t.append(tb);
+}
+
+function svgEl(tag, attrs) { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; }
+
+function renderSurv() {
+  const host = $("surv"); host.innerHTML = "";
+  const W = 560, H = 320, m = { l: 44, r: 14, t: 10, b: 34 };
+  const x = v => m.l + (v / 200) * (W - m.l - m.r), y = p => m.t + (1 - p) * (H - m.t - m.b);
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Probability attackers reach each threshold" });
+  const g = svgEl("g", { class: "grid" });
+  for (let p = 0; p <= 1.001; p += 0.25) { g.append(svgEl("line", { x1: m.l, x2: W - m.r, y1: y(p), y2: y(p) }));
+    const tx = svgEl("text", { x: m.l - 8, y: y(p) + 4, "text-anchor": "end" }); tx.textContent = Math.round(p * 100) + "%"; svg.append(tx); }
+  for (let v = 0; v <= 200; v += 40) { const tx = svgEl("text", { x: x(v), y: H - m.b + 18, "text-anchor": "middle" }); tx.textContent = v; svg.append(tx); }
+  const xl = svgEl("text", { x: W - m.r, y: H - 2, "text-anchor": "end" }); xl.textContent = "threshold T (attacker points)"; svg.append(xl);
+  svg.prepend(g);
+  svg.append(svgEl("line", { x1: x(80), x2: x(80), y1: m.t, y2: H - m.b, stroke: css("--ink-2"), "stroke-dasharray": "4 4", "stroke-width": 1 }));
+  svg.append(svgEl("line", { x1: m.l, x2: W - m.r, y1: y(0.5), y2: y(0.5), stroke: css("--line-2"), "stroke-width": 1 }));
+  const sel = [...checked].sort((a, b) => a - b);
+  const leg = $("surv-legend"); leg.innerHTML = "";
+  sel.forEach(i => {
+    const c = SUMMARY.conditions[i];
+    const surv = Object.entries(c.stats.survival).map(([t, p]) => [+t, p]).sort((a, b) => a[0] - b[0]);
+    const d = surv.map(([t, p], j) => `${j ? "L" : "M"}${x(t).toFixed(1)},${y(p).toFixed(1)}`).join("");
+    svg.append(svgEl("path", { d, fill: "none", stroke: css(SER[i % 8]), "stroke-width": 2, "stroke-linejoin": "round" }));
+    leg.append(el("span", {}, el("i", { style: `background:var(${SER[i % 8]})` }), condName(c)));
+  });
+  if (!sel.length) leg.append(el("span", {}, "Tick a condition in the table to plot it."));
+  const cross = svgEl("line", { y1: m.t, y2: H - m.b, stroke: css("--ink-2"), "stroke-width": 1, visibility: "hidden" });
+  svg.append(cross);
+  const dots = sel.map(i => { const d = svgEl("circle", { r: 4, fill: css(SER[i % 8]), stroke: css("--panel"), "stroke-width": 2, visibility: "hidden" }); svg.append(d); return d; });
+  const hit = svgEl("rect", { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: "transparent" });
+  svg.append(hit);
+  host.append(svg);
+  const tip = el("div", { class: "tip", hidden: "" }); host.append(tip);
+  hit.addEventListener("pointermove", ev => {
+    if (!sel.length) return;
+    const r = svg.getBoundingClientRect(); const sx = (ev.clientX - r.left) * W / r.width;
+    const T = Math.max(0, Math.min(200, Math.round(((sx - m.l) / (W - m.l - m.r)) * 200 / 5) * 5));
+    cross.setAttribute("x1", x(T)); cross.setAttribute("x2", x(T)); cross.setAttribute("visibility", "visible");
+    tip.innerHTML = ""; tip.append(el("div", { class: "mono" }, `T = ${T}`));
+    sel.forEach((i, k) => { const p = SUMMARY.conditions[i].stats.survival[T];
+      dots[k].setAttribute("cx", x(T)); dots[k].setAttribute("cy", y(p)); dots[k].setAttribute("visibility", "visible");
+      tip.append(el("div", { class: "row" }, el("span", {}, el("span", { class: "sw", style: `display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;background:var(${SER[i % 8]})` }), `${SUMMARY.conditions[i].config.players}p · ${SUMMARY.conditions[i].config.trump_rank === "random" ? "rand" : "rank " + SUMMARY.conditions[i].config.trump_rank} · ${SUMMARY.conditions[i].strategy}`), el("b", { class: "mono" }, pct(p)))); });
+    tip.hidden = false;
+    const px = (x(T) / W) * r.width; tip.style.left = Math.min(px + 12, r.width - tip.offsetWidth) + "px"; tip.style.top = "8px";
+  });
+  hit.addEventListener("pointerleave", () => { tip.hidden = true; cross.setAttribute("visibility", "hidden"); dots.forEach(d => d.setAttribute("visibility", "hidden")); });
+}
+
+function renderHist() {
+  const i = +$("hist-cond").value; const c = SUMMARY.conditions[i]; const s = c.stats;
+  const host = $("hist"); host.innerHTML = "";
+  const W = 560, H = 260, m = { l: 44, r: 14, t: 16, b: 34 };
+  const bins = []; for (let v = 0; v <= 200; v += 5) bins.push([v, (s.hist[v] || 0) / s.n]);
+  const ymax = Math.max(...bins.map(b => b[1])) * 1.1;
+  const bw = (W - m.l - m.r) / bins.length;
+  const x = v => m.l + (v / 5) * bw, y = p => m.t + (1 - p / ymax) * (H - m.t - m.b);
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Histogram of attacker points" });
+  const step = ymax > 0.1 ? 0.04 : 0.02;
+  for (let p = 0; p <= ymax; p += step) { svg.append(svgEl("line", { x1: m.l, x2: W - m.r, y1: y(p), y2: y(p), stroke: css("--line") }));
+    const tx = svgEl("text", { x: m.l - 8, y: y(p) + 4, "text-anchor": "end" }); tx.textContent = Math.round(p * 100) + "%"; svg.append(tx); }
+  for (let v = 0; v <= 200; v += 40) { const tx = svgEl("text", { x: x(v) + bw / 2, y: H - m.b + 18, "text-anchor": "middle" }); tx.textContent = v; svg.append(tx); }
+  const rects = bins.map(([v, p]) => { const h = (H - m.b) - y(p);
+    const r = svgEl("rect", { x: x(v) + 1, y: y(p), width: Math.max(1, bw - 2), height: Math.max(0, h), rx: 2, fill: v >= 80 ? css("--att") : css("--def") }); svg.append(r); return r; });
+  svg.append(svgEl("line", { x1: x(80) - 0.5, x2: x(80) - 0.5, y1: m.t, y2: H - m.b, stroke: css("--ink-2"), "stroke-dasharray": "4 4" }));
+  const ft = s.fair_threshold;
+  svg.append(svgEl("line", { x1: x(ft) - 0.5, x2: x(ft) - 0.5, y1: m.t - 6, y2: H - m.b, stroke: css("--accent"), "stroke-width": 2 }));
+  const lab = svgEl("text", { x: x(ft) + 4, y: m.t + 2, style: `fill:${css("--accent")}` }); lab.textContent = `50/50 at ${ft}`; svg.append(lab);
+  const lab2 = svgEl("text", { x: x(80) + 4, y: m.t + 16 }); lab2.textContent = "80 rule"; svg.append(lab2);
+  const hit = svgEl("rect", { x: m.l, y: m.t, width: W - m.l - m.r, height: H - m.t - m.b, fill: "transparent" }); svg.append(hit);
+  host.append(svg);
+  const tip = el("div", { class: "tip", hidden: "" }); host.append(tip);
+  hit.addEventListener("pointermove", ev => {
+    const r = svg.getBoundingClientRect(); const sx = (ev.clientX - r.left) * W / r.width;
+    const k = Math.max(0, Math.min(bins.length - 1, Math.floor((sx - m.l) / bw)));
+    rects.forEach((re, j) => re.setAttribute("opacity", j === k ? 1 : 0.55));
+    const [v, p] = bins[k];
+    tip.innerHTML = ""; tip.append(el("div", { class: "mono" }, `${v} points: ${pct(p)} of games`),
+      el("div", { class: "sub" }, `${(s.hist[v] || 0).toLocaleString()} games · ${v >= 80 ? "attackers win" : "defenders win"}`));
+    tip.hidden = false; const px = ((x(v) + bw) / W) * r.width; tip.style.left = Math.min(px + 8, r.width - tip.offsetWidth) + "px"; tip.style.top = "8px";
+  });
+  hit.addEventListener("pointerleave", () => { tip.hidden = true; rects.forEach(re => re.setAttribute("opacity", 1)); });
+  const b = $("brk"); b.innerHTML = "";
+  b.append(el("thead", {}, el("tr", {}, el("th", {}, "Split"), el("th", {}, "Share of games"), el("th", {}, "Mean attacker pts"), el("th", {}, "Attackers ≥ 80"))));
+  const tb = el("tbody");
+  for (const grp of Object.values(c.breakdown)) for (const [k, v] of Object.entries(grp))
+    tb.append(el("tr", {}, el("td", {}, k), el("td", {}, pct(v.n / s.n)), el("td", {}, v.mean.toFixed(1)), el("td", {}, pct(v.p80))));
+  b.append(tb);
+}
+
+// ---------- replay
+let cur = { cond: 0, game: null, step: 0 };
+async function loadGames(i) {
+  const c = SUMMARY.conditions[i];
+  if (!GAMES[i]) GAMES[i] = await (await fetch("data/" + c.games_file)).json();
+  return GAMES[i];
+}
+async function renderList() {
+  const i = +$("rp-cond").value; cur.cond = i;
+  const gl = $("glist"); gl.innerHTML = "";
+  let games;
+  try { games = await loadGames(i); } catch (e) { gl.append(el("div", { class: "empty" }, "Couldn't load the game logs. Serve this folder over HTTP (python -m http.server) and reload.")); return; }
+  const sort = $("rp-sort").value;
+  const list = games.map((g, k) => [g, k]);
+  if (sort === "att-desc") list.sort((a, b) => b[0].attacker_points - a[0].attacker_points);
+  if (sort === "att-asc") list.sort((a, b) => a[0].attacker_points - b[0].attacker_points);
+  $("rp-count").textContent = `${games.length} stored games from ${SUMMARY.conditions[i].stats.n.toLocaleString()} simulated`;
+  for (const [g, k] of list) {
+    const b = el("button", { "aria-current": cur.game === g ? "true" : "false", onclick: () => { cur.game = g; cur.step = 0; renderList(); renderGame(); } },
+      el("span", { class: "mono sub" }, "#" + g.seed),
+      el("span", {}, el("span", { class: "mono" }, g.attacker_points + " pts"), el("div", { class: "bar" }, el("i", { style: `width:${Math.min(100, g.attacker_points / 2)}%` }))),
+      el("span", { class: "pill " + (g.winner === "attackers" ? "att" : "def") }, g.winner === "attackers" ? "Attackers" : "Defenders"));
+    gl.append(b);
+  }
+  if (!cur.game && list.length) { cur.game = list[0][0]; cur.step = 0; renderList(); renderGame(); }
+}
+
+function renderGame() {
+  const g = cur.game; const host = $("game"); host.innerHTML = "";
+  if (!g) { host.append(el("div", { class: "empty" }, "Pick a game to replay it.")); return; }
+  const tr = makeTrump(g.trump); const P = g.config.players; const N = g.tricks.length;
+  const k = Math.max(0, Math.min(N - 1, cur.step)); cur.step = k;
+  const trick = g.tricks[k];
+  const revealed = g.friend_reveal_trick != null && k >= g.friend_reveal_trick;
+  const def = new Set(g.defenders);
+  // hands before trick k
+  const hands = g.initial_hands.map(h => h.slice());
+  hands[g.declarer].push(...g.kitty_original);
+  for (const c of g.kitty_final) hands[g.declarer].splice(hands[g.declarer].indexOf(c), 1);
+  const won = Array(P).fill(0);
+  for (let t = 0; t < k; t++) for (const p of g.tricks[t].plays) for (const c of p.cards) hands[p.player].splice(hands[p.player].indexOf(c), 1);
+  for (let t = 0; t <= k; t++) won[g.tricks[t].winner] += g.tricks[t].points;
+  const attPts = [...Array(P).keys()].filter(p => !def.has(p)).reduce((s, p) => s + won[p], 0) + (k === N - 1 ? g.kitty_bonus : 0);
+  const defPts = [...def].reduce((s, p) => s + won[p], 0);
+
+  const fc = g.friend_calls.map(f => `${ord(f.ordinal)} ${cardName(f.card)}`).join(", ");
+  const bid = g.bid.card === "SJ" || g.bid.card === "BJ" ? `pair of ${g.bid.card === "SJ" ? "small" : "big"} jokers` : `${g.bid.count === 2 ? "pair of" : "one"} ${cardName(g.bid.card)}`;
+  host.append(el("div", { class: "meta" },
+    el("div", {}, el("div", { class: "k" }, "Seed"), el("div", { class: "v mono" }, "#" + g.seed)),
+    el("div", {}, el("div", { class: "k" }, "Trump"), el("div", { class: "v" }, g.trump.label)),
+    el("div", {}, el("div", { class: "k" }, "Declarer"), el("div", { class: "v" }, `P${g.declarer} (bid ${bid})`)),
+    el("div", {}, el("div", { class: "k" }, "Friend call"), el("div", { class: "v" }, fc)),
+    el("div", {}, el("div", { class: "k" }, "Friend"), el("div", { class: "v" }, revealed ? `P${g.friends.join(", P")} (trick ${g.friend_reveal_trick + 1})` : "not yet revealed")),
+    el("div", {}, el("div", { class: "k" }, "Final"), el("div", { class: "v" }, `${g.attacker_points} attacker pts · ${g.winner === "attackers" ? "attackers win" : "defenders win"}${g.levels ? " +" + g.levels : ""}`))));
+
+  const track = el("div", { class: "track", title: "Defender vs attacker points so far, out of 200" }, el("i", { style: `width:${attPts / 2}%` }), el("b", { style: "right:40%" }));
+  host.append(el("div", { class: "score" },
+    el("div", { class: "def" }, el("div", { class: "k sub" }, revealed ? "Defenders" : "Declarer side"), el("span", { class: "tot" }, defPts)),
+    track,
+    el("div", { class: "att" }, el("div", { class: "k sub" }, "Attackers"), el("span", { class: "tot" }, attPts))));
+
+  const range = el("input", { type: "range", id: "rp-step", min: 0, max: N - 1, value: k, "aria-label": "Trick" });
+  range.addEventListener("input", () => { cur.step = +range.value; renderGame(); });
+  const go = d => () => { cur.step = Math.max(0, Math.min(N - 1, d(cur.step))); renderGame(); };
+  host.append(el("div", { class: "step" },
+    el("button", { onclick: go(() => 0), "aria-label": "First trick" }, "⏮"),
+    el("button", { onclick: go(s => s - 1), "aria-label": "Previous trick" }, "◀ Prev"),
+    el("span", { class: "mono" }, `Trick ${k + 1} / ${N}`),
+    el("button", { class: "primary", onclick: go(s => s + 1), "aria-label": "Next trick" }, "Next ▶"),
+    el("button", { onclick: go(() => N - 1), "aria-label": "Last trick" }, "⏭"),
+    range, el("span", { class: "note" }, "← → keys step")));
+
+  const playBy = Object.fromEntries(trick.plays.map(p => [p.player, p.cards]));
+  const seats = el("div", { class: "seats" });
+  for (let p = 0; p < P; p++) {
+    const team = p === g.declarer || (revealed && def.has(p)) ? "def" : (revealed ? "att" : "unk");
+    const h = hands[p].slice().sort((a, b) => tr.sortKey(a) - tr.sortKey(b));
+    const toPlay = (playBy[p] || []).slice();
+    const handEl = el("div", { class: "hand" }, h.map(c => { const j = toPlay.indexOf(c); if (j >= 0) { toPlay.splice(j, 1); return cardEl(c, tr, "hl"); } return cardEl(c, tr); }));
+    const order = trick.plays.findIndex(x => x.player === p);
+    seats.append(el("div", { class: `seat ${team} ${trick.winner === p ? "win" : ""} ${trick.leader === p ? "lead" : ""}` },
+      el("h3", {}, `P${p}`,
+        p === g.declarer ? el("span", { class: "pill def" }, "Declarer") : null,
+        revealed && g.friends.includes(p) ? el("span", { class: "pill def" }, "Friend") : null,
+        team === "att" ? el("span", { class: "pill att" }, "Attacker") : null,
+        trick.winner === p ? el("span", { class: "pill unk" }, "wins trick") : null,
+        el("span", { class: "pts" }, won[p] + " pts")),
+      el("div", { class: "played" }, el("span", { class: "lbl" }, order === 0 ? "leads" : `plays ${order + 1}${["", "", "nd", "rd"][order + 1] || "th"}`),
+        (playBy[p] || []).map(c => cardEl(c, tr, "big"))),
+      el("div", { class: "note", style: "margin-bottom:4px" }, `${h.length} cards in hand · highlighted cards are played this trick`),
+      handEl));
+  }
+  host.append(seats);
+  if (trick.points) host.append(el("p", { class: "note" }, `This trick carries ${trick.points} points and goes to P${trick.winner}.`));
+  if (k === N - 1) host.append(el("p", { class: "note" }, g.kitty_bonus ? `The attackers took the last trick, so they get the kitty: ${g.kitty_points} pts × ${g.kitty_multiplier} = ${g.kitty_bonus}.`
+    : `Kitty: ${g.kitty_points} pts, ${def.has(g.tricks[N - 1].winner) ? "kept by the defenders (they won the last trick)" : "attackers won the last trick but the kitty had no points"}.`));
+
+  host.append(el("div", { class: "kitty" },
+    el("div", {}, el("div", { class: "note" }, "Kitty dealt"), el("div", { class: "hand" }, g.kitty_original.map(c => cardEl(c, tr)))),
+    el("div", {}, el("div", { class: "note" }, "Kitty buried by declarer"), el("div", { class: "hand" }, g.kitty_final.map(c => cardEl(c, tr))))));
+
+  const tl = el("table", { class: "tlog" });
+  tl.append(el("thead", {}, el("tr", {}, el("th", {}, "#"), ...[...Array(P).keys()].map(p => el("th", { class: "l" }, "P" + p)), el("th", {}, "Winner"), el("th", {}, "Pts"))));
+  const tb = el("tbody");
+  g.tricks.forEach((t, j) => {
+    const by = Object.fromEntries(t.plays.map(p => [p.player, p.cards]));
+    tb.append(el("tr", { class: j === k ? "cur" : "", onclick: () => { cur.step = j; renderGame(); } },
+      el("td", { class: "mono" }, j + 1),
+      ...[...Array(P).keys()].map(p => el("td", { class: "l" }, el("span", { class: "cards" }, (by[p] || []).map(c => cardEl(c, tr, t.leader === p ? "" : ""))), t.leader === p ? el("span", { class: "note" }, " lead") : null)),
+      el("td", {}, "P" + t.winner + (t.revealed.length ? " · friend!" : "")), el("td", { class: "mono" }, t.points)));
+  });
+  tl.append(tb);
+  host.append(el("div", { class: "tscroll" }, tl));
+}
+
+document.addEventListener("keydown", e => {
+  if ($("view-replay").hidden || !cur.game || e.target.matches("input, select")) return;
+  if (e.key === "ArrowRight") { cur.step++; renderGame(); } else if (e.key === "ArrowLeft") { cur.step--; renderGame(); }
+});
+
+function route() {
+  const v = location.hash === "#replay" ? "replay" : "dist";
+  $("view-dist").hidden = v !== "dist"; $("view-replay").hidden = v !== "replay";
+  $("tab-dist").setAttribute("aria-current", v === "dist" ? "page" : "false");
+  $("tab-replay").setAttribute("aria-current", v === "replay" ? "page" : "false");
+  if (v === "replay" && SUMMARY && !$("glist").children.length) renderList();
+}
+window.addEventListener("hashchange", route);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => SUMMARY && (renderSurv(), renderHist()));
+new MutationObserver(() => SUMMARY && (renderSurv(), renderHist())).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+(async function init() {
+  try { SUMMARY = await (await fetch("data/summary.json")).json(); }
+  catch (e) { $("view-dist").prepend(el("div", { class: "panel empty" }, "Couldn't load data/summary.json. Run build_viewer_data.py, then serve this folder over HTTP (python -m http.server).")); return; }
+  $("gen").textContent = `Simulated ${SUMMARY.generated}`;
+  SUMMARY.conditions.forEach((c, i) => { if (c.strategy === "greedy") checked.add(i); });
+  for (const id of ["hist-cond", "rp-cond"]) { const s = $(id); SUMMARY.conditions.forEach((c, i) => s.append(el("option", { value: i }, condName(c)))); }
+  $("hist-cond").addEventListener("change", renderHist);
+  $("rp-cond").addEventListener("change", () => { cur.game = null; renderList(); });
+  $("rp-sort").addEventListener("change", renderList);
+  renderStats(); renderSurv(); renderHist(); route();
+})();
+</script>

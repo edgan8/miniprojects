@@ -127,3 +127,6 @@ dmypy.json
 
 # Pyre type checker
 .pyre/
+
+# shengji simulator raw output
+shengji_sim/results/
