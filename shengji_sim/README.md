@@ -8,7 +8,7 @@ we can judge what a fair winning threshold is for a given player and deck count.
 ```
 shengji/cards.py     cards, trump ordering, pairs/tractors
 shengji/engine.py    deal → bid → kitty → friend call → tricks → scoring
-shengji/strategy.py  GreedyStrategy (+ VoidKittyStrategy, RandomStrategy)
+shengji/strategy.py  GreedyStrategy (+ RandomStrategy baseline)
 simulate.py          batch runner → results/summary.json + full game logs
 build_viewer_data.py trims results into viewer/data/
 viewer/index.html    review app: distributions + trick-by-trick replay
@@ -20,7 +20,7 @@ tests/               rule unit tests + whole-game invariants
 ```bash
 cd shengji_sim
 python simulate.py --games 20000 --players 4 5 --decks 2 --trump-rank 2 \
-       --strategy greedy greedy-voidkitty random --keep 60
+       --strategy greedy random --keep 60
 python build_viewer_data.py            # writes viewer/data/
 cd viewer && python -m http.server     # open http://localhost:8000
 python -m pytest tests
@@ -64,9 +64,8 @@ The only state a player keeps is which cards have been played, which suits each 
 and which teams are known.
 
 - **Bid:** take the best rank-card or joker-pair bid if it would give about 28% or more of the hand as trump.
-- **Kitty:** bury the weakest non-trump cards, preferring short suits and avoiding points and pairs.
-  Aces are never buried and Kings rarely are.
-  `greedy-voidkitty` instead buries whole short suits, points included (Aces are still kept).
+- **Kitty:** bury the weakest cards: non-trump before trump, non-point before point cards, lowest rank first.
+  It makes no attempt to void short suits.
 - **Friend call:** the first copy of the highest non-trump card (A, then K, …) that the declarer holds no copy of.
   Among suits of that rank, prefer one the declarer still holds cards in, so it can lead into it.
 - **Friend holder:** plays or leads the called card at the first chance it gets, to reveal itself.

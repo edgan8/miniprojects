@@ -215,16 +215,10 @@ class GreedyStrategy:
 
     # ---- kitty
     def discard(self, hand: Counter, trump: Trump, k: int):
+        """Bury the weakest cards: non-trump before trump, non-point before point
+        cards, then lowest rank first."""
         cards = expand(hand)
-        suit_len = Counter(trump.eff(c) for c in cards)
-        def key(c):
-            s = trump.eff(c)
-            short_bonus = -15 if s != TRUMP and suit_len[s] <= 4 else 0
-            r = int(c[1:]) if c not in JOKERS else 0
-            high = 300 if r == 14 else (60 if r == 13 else 0)  # never bury aces, avoid kings
-            return ((s == TRUMP) * 200 + (points(c) > 0) * 40 + (hand[c] >= 2) * 30 + high
-                    + trump.order(c) * 2 + short_bonus + suit_len[s])
-        return sorted(cards, key=key)[:k]
+        return sorted(cards, key=lambda c: (trump.eff(c) == TRUMP, points(c) > 0, trump.order(c)))[:k]
 
     # ---- friend
     def call_friend(self, hand: Counter, kitty: list, trump: Trump, n_friends: int, players: int):
@@ -399,20 +393,4 @@ class RandomStrategy(GreedyStrategy):
         return self.rng.choice(follow_candidates(view.hand, view.trick[0][1], view.pub.trump))
 
 
-class VoidKittyStrategy(GreedyStrategy):
-    """Greedy play, but the declarer buries whole short suits (points included)
-    to create voids, like a more aggressive human player."""
-    name = "greedy-voidkitty"
-
-    def discard(self, hand: Counter, trump: Trump, k: int):
-        cards = expand(hand)
-        suit_len = Counter(trump.eff(c) for c in cards)
-        def key(c):
-            s = trump.eff(c)
-            r = int(c[1:]) if c not in JOKERS else 0
-            return ((s == TRUMP) * 1000 + suit_len[s] * 20 + (hand[c] >= 2) * 15
-                    + (r == 14) * 500 + (r == 13) * 40 + trump.order(c))
-        return sorted(cards, key=key)[:k]
-
-
-STRATEGIES = {"greedy": GreedyStrategy, "greedy-voidkitty": VoidKittyStrategy, "random": RandomStrategy}
+STRATEGIES = {"greedy": GreedyStrategy, "random": RandomStrategy}
