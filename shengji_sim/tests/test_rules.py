@@ -153,12 +153,12 @@ def test_longest_suit_bidding():
     st = GreedyStrategy(random.Random(0))
     # long spades but no 2 of spades -> can only bid hearts (holds 2H)
     hand = Counter({"S3": 1, "S4": 1, "S5": 1, "S6": 1, "S7": 1, "H2": 1, "H9": 1, "SJ": 2})
-    assert st.choose_long_bid(hand, 2) == (2, 1, "H2")
+    assert st.choose_bid(hand, 2) == (2, 1, "H2")
     hand = Counter({"S2": 2, "S9": 1, "D2": 1, "D3": 1, "D4": 1})
-    assert st.choose_long_bid(hand, 2) == (3, 1, "D2") or st.choose_long_bid(hand, 2) == (3, 2, "S2")
-    assert st.choose_long_bid(hand, 2) == (3, 2, "S2")  # tie on length -> more rank cards
-    assert st.choose_long_bid(Counter({"S3": 3, "BJ": 2}), 2) is None
-    # whole games never produce no-trump under 'longest'
+    assert st.choose_bid(hand, 2) == (3, 1, "D2") or st.choose_bid(hand, 2) == (3, 2, "S2")
+    assert st.choose_bid(hand, 2) == (3, 2, "S2")  # tie on length -> more rank cards
+    assert st.choose_bid(Counter({"S3": 3, "BJ": 2}), 2) is None
+    # whole games never produce no-trump
     for seed in range(100):
         g = play_game(Config(players=5), [GreedyStrategy(random.Random(seed + i)) for i in range(5)], seed)
         assert g["trump"]["suit"] is not None

@@ -224,8 +224,7 @@ function cardEl(c, tr, cls = "") {
 }
 const cardName = c => c === "SJ" ? "small joker" : c === "BJ" ? "big joker" : (RN[+c.slice(1)] || c.slice(1)) + SUITSYM[c[0]];
 const ord = n => ["first","second","third","fourth"][n - 1] || n + "th";
-const BIDNAME = { longest: "longest-suit bidding", rankcount: "rank-card bidding (allows no-trump)" };
-const condName = c => `${c.config.players} players · ${c.config.decks} decks · ${c.config.trump_rank === "random" ? "random trump rank" : "trump rank " + c.config.trump_rank} · ${c.strategy} · ${BIDNAME[c.config.bidding || "rankcount"]}`;
+const condName = c => `${c.config.players} players · ${c.config.decks} decks · ${c.config.trump_rank === "random" ? "random trump rank" : "trump rank " + c.config.trump_rank} · ${c.strategy}`;
 
 // ---------- distributions
 function renderStats() {
@@ -293,7 +292,7 @@ function renderSurv() {
     tip.innerHTML = ""; tip.append(el("div", { class: "mono" }, `T = ${T}`));
     sel.forEach((i, k) => { const p = SUMMARY.conditions[i].stats.survival[T];
       dots[k].setAttribute("cx", x(T)); dots[k].setAttribute("cy", y(p)); dots[k].setAttribute("visibility", "visible");
-      tip.append(el("div", { class: "row" }, el("span", {}, el("span", { class: "sw", style: `display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;background:var(${SER[i % 8]})` }), `${SUMMARY.conditions[i].config.players}p · ${SUMMARY.conditions[i].strategy} · ${SUMMARY.conditions[i].config.bidding === "longest" ? "longest suit" : "rank cards"}`), el("b", { class: "mono" }, pct(p)))); });
+      tip.append(el("div", { class: "row" }, el("span", {}, el("span", { class: "sw", style: `display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;background:var(${SER[i % 8]})` }), `${SUMMARY.conditions[i].config.players}p · ${SUMMARY.conditions[i].strategy}`), el("b", { class: "mono" }, pct(p)))); });
     tip.hidden = false;
     const px = (x(T) / W) * r.width; tip.style.left = Math.min(px + 12, r.width - tip.offsetWidth) + "px"; tip.style.top = "8px";
   });

@@ -190,34 +190,12 @@ class Knowledge:
 class GreedyStrategy:
     name = "greedy"
 
-    def __init__(self, rng: random.Random | None = None, bid_threshold=0.28,
-                 dump_points_to_partner=True):
+    def __init__(self, rng: random.Random | None = None, dump_points_to_partner=True):
         self.rng = rng or random.Random()
-        self.bid_threshold = bid_threshold
         self.dump_points_to_partner = dump_points_to_partner
 
     # ---- bidding
-    def choose_bid(self, hand: Counter, trank: int, hand_size: int, force=False):
-        opts = []
-        for s in SUITS:
-            c = f"{s}{trank}"
-            if hand[c] > 0:
-                ntr = sum(v for x, v in hand.items()
-                          if x in JOKERS or int(x[1:]) == trank or x[0] == s)
-                opts.append((hand[c], ntr, c))
-        for j in JOKERS:
-            if hand[j] >= 2:
-                ntr = sum(v for x, v in hand.items() if x in JOKERS or int(x[1:]) == trank)
-                # no-trump is only attractive with a strong rank/joker holding
-                opts.append((hand[j], ntr * 2.5, j))
-        if not opts:
-            return None
-        cnt, ntr, card = max(opts)
-        if not force and ntr < self.bid_threshold * hand_size:
-            return None
-        return (cnt, card)
-
-    def choose_long_bid(self, hand: Counter, trank: int):
+    def choose_bid(self, hand: Counter, trank: int):
         """Bid the longest suit in which we hold a trump-rank card.
         Returns (suit length, # rank cards of that suit, rank card) or None."""
         opts = []

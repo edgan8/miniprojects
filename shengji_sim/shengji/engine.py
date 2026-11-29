@@ -2,7 +2,9 @@
 
 Simplifications vs. the full robertying.com rules (documented in README):
   * no throws (multi-component leads); leads are a single, pair or tractor
-  * bidding is resolved after the deal (best bid wins) instead of during it
+  * bidding is a sealed bid after the deal: each player bids their longest suit
+    containing a trump-rank card; longest suit wins (then more rank cards, then
+    earlier draw order). No-trump never occurs.
   * following a tractor: must play a same-length tractor if possible, else as
     many pairs as possible, then suit cards, then anything
 """
@@ -25,8 +27,6 @@ class Config:
     num_friends: int | None = None     # None -> players//2 - 1 (min 1)
     kitty_multiplier: str = "times2len"  # 'times2len' (2x largest component) or 'pow2'
     step: int | None = None            # level step for outcome table (20 per deck)
-    bidding: str = "longest"           # 'longest': longest suit holding a trump-rank card wins
-                                       # 'rankcount': most rank cards / joker pair (allows no-trump)
 
     def resolved(self):
         k = self.kitty_size
@@ -153,12 +153,6 @@ def outcome(att_points, step):
 
 # ------------------------------------------------------------------ game
 
-def bid_key(bid, rng_tiebreak):
-    count, card = bid
-    joker_rank = 2 if card == BJ else (1 if card == SJ else 0)
-    return (count, joker_rank, rng_tiebreak)
-
-
 def play_game(cfg: Config, strategies, seed: int, record=True):
     rng = random.Random(seed)
     P = cfg.players
@@ -176,46 +170,25 @@ def play_game(cfg: Config, strategies, seed: int, record=True):
         for i, c in enumerate(deck[:hand_size * P]):
             hands[(start + i) % P][c] += 1
         kitty = deck[hand_size * P:]
+        # sealed bids: (suit length, # trump-rank cards of that suit, rank card); needs >=1 rank card
         bids = []
-        if cfg.bidding == "longest":
-            # bid = (suit length, # trump-rank cards of that suit, card); needs >=1 rank card
-            for p in range(P):
-                b = strategies[p].choose_long_bid(hands[p], trank)
-                if b is not None:
-                    bids.append((p, b))
-            if bids:
-                break
-            continue
         for p in range(P):
-            b = strategies[p].choose_bid(hands[p], trank, hand_size)
+            b = strategies[p].choose_bid(hands[p], trank)
             if b is not None:
                 bids.append((p, b))
-        if not bids:  # nobody willing: force best legal bid
-            for p in range(P):
-                b = strategies[p].choose_bid(hands[p], trank, hand_size, force=True)
-                if b is not None:
-                    bids.append((p, b))
         if bids:
             break
     else:
         raise RuntimeError("could not find a bid")
-    if cfg.bidding == "longest":
-        # longest suit, then more rank cards, then earlier in draw order
-        declarer, (blen, bcount, bcard) = max(bids, key=lambda pb: (pb[1][0], pb[1][1], -((pb[0] - start) % P)))
-        bid_log = [{"player": p, "length": b[0], "count": b[1], "card": b[2]} for p, b in bids]
-    else:
-        ties = {p: rng.random() for p, _ in bids}
-        declarer, (bcount, bcard) = max(bids, key=lambda pb: bid_key(pb[1], ties[pb[0]]))
-        blen = None
-        bid_log = [{"player": p, "count": b[0], "card": b[1]} for p, b in bids]
-    tsuit = None if bcard in JOKERS else bcard[0]
-    trump = get_trump(trank, tsuit)
+    # longest suit, then more rank cards, then earlier in draw order
+    declarer, (blen, bcount, bcard) = max(bids, key=lambda pb: (pb[1][0], pb[1][1], -((pb[0] - start) % P)))
+    bid_log = [{"player": p, "length": b[0], "count": b[1], "card": b[2]} for p, b in bids]
+    trump = get_trump(trank, bcard[0])
 
     log = {
         "seed": seed,
         "config": {"players": P, "decks": cfg.decks, "kitty_size": kitty_size,
-                   "num_friends": n_friends, "step": step, "kitty_multiplier": cfg.kitty_multiplier,
-                   "bidding": cfg.bidding},
+                   "num_friends": n_friends, "step": step, "kitty_multiplier": cfg.kitty_multiplier},
         "strategies": [s.name for s in strategies],
         "trump": trump.to_json(),
         "bids": bid_log,

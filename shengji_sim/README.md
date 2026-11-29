@@ -20,7 +20,7 @@ tests/               rule unit tests + whole-game invariants
 ```bash
 cd shengji_sim
 python simulate.py --games 20000 --players 4 5 --decks 2 --trump-rank 2 \
-       --strategy greedy random --bidding longest rankcount --keep 60
+       --strategy greedy random --keep 60
 python build_viewer_data.py            # writes viewer/data/
 cd viewer && python -m http.server     # open http://localhost:8000
 python -m pytest tests
@@ -36,7 +36,7 @@ of full logs kept), `--workers`. With pure Python one game takes about 4 ms per 
   That gives 8 cards for 4 or 5 players with 2 decks, so hands are 25 or 20 cards.
 - Trump order: big joker > small joker > trump-rank card of the trump suit >
   other trump-rank cards (equal to each other) > the rest of the trump suit. Natural suits skip the trump rank,
-  so with rank 4 the 3 and 5 are adjacent for tractors. No-trump bids use joker pairs.
+  so with rank 4 the 3 and 5 are adjacent for tractors.
 - Find a Friend: the declarer calls `players//2 - 1` friends, which is 1 friend for 4 or 5 players.
   A call is "the k-th played copy of card X". The friend joins at the trick where that copy is played.
   Points count for the final teams.
@@ -54,8 +54,7 @@ of full logs kept), `--workers`. With pure Python one game takes about 4 ms per 
   | below 80 | defenders +1 |
   | 80 or more | attackers win, then +1 level for every 40 more |
 
-**Simplifications:** there are no throws (甩牌). Bidding happens after the deal: each player names their best bid,
-more cards wins, and a joker pair beats a rank pair. The full follow-hierarchy for long tractors is approximated
+**Simplifications:** there are no throws (甩牌). Bidding is a single sealed bid after the deal (see Strategy), so there is no no-trump. The full follow-hierarchy for long tractors is approximated
 by the "max pairs" rule above.
 
 ## Strategy (`GreedyStrategy`)
@@ -77,12 +76,10 @@ An opponent is likely to trump if they have shown out of the suit, or if the uns
 (including the kitty) work out to fewer per hand than the lead needs.
 
 - **Bid** (sealed: players never see each other's bids, only the resulting declarer and trump suit).
-  The default, `--bidding longest`: each player bids their longest suit among the suits where they hold a trump-rank card,
+  Each player bids their longest suit among the suits where they hold a trump-rank card,
   as (suit length, number of rank cards of that suit). The longest suit wins, then more rank cards, then earlier draw order.
   No-trump never occurs. This stands in for "longer suits bid more and win more"; the length acts as a crude
   "points I expect to win" bid.
-  The old rule, `--bidding rankcount`: the most identical rank cards wins, and a joker pair (= no-trump) beats a rank pair.
-  A player bids only if it would give about 28% or more of the hand as trump.
 - **Kitty:** bury the weakest cards: non-trump before trump, non-point before point cards, lowest rank first.
 - **Friend call:** the first copy of the highest non-trump card (A, then K, …) that the declarer holds no copy of.
   Among suits of that rank, prefer one the declarer still holds cards in.

@@ -39,9 +39,7 @@ def main():
         rows = c["rows"]
         c2 = {k: v for k, v in c.items() if k != "rows"}
         c2["breakdown"] = {
-            "bid": (breakdown(rows, suit_len_bucket) if rows[0].get("bid_len") is not None else
-                    breakdown(rows, lambda r: (0, "no-trump") if r["nt"] else
-                              ((1, "pair bid") if r["bid_count"] >= 2 else (2, "single bid")))),
+            "bid": breakdown(rows, suit_len_bucket),
             "kitty_bonus": breakdown(rows, lambda r: (0, "kitty bonus") if r["kitty_bonus"] > 0 else (1, "no bonus")),
         }
         games = json.load(open(os.path.join(a.results, c["games_file"])))[: a.games_per_condition]
