@@ -115,6 +115,7 @@ button.primary { background: var(--ink); color: var(--bg); border-color: var(--i
 .seat h3 .pts { margin-left: auto; font-family: var(--f-mono); font-weight: 500; color: var(--ink-2); }
 .played { min-height: 36px; display: flex; gap: 3px; flex-wrap: wrap; align-items: center; padding: 6px; border-radius: 6px; background: var(--bg); margin-bottom: 8px; }
 .played .lbl { font-size: 11px; color: var(--ink-2); margin-right: 4px; }
+.played .why { flex-basis: 100%; font-size: 12px; color: var(--ink); font-style: italic; margin-top: 4px; }
 .hand { display: flex; flex-wrap: wrap; gap: 2px; }
 .c { font-family: var(--f-mono); font-size: 12px; line-height: 1; padding: 4px 4px; border-radius: 4px; border: 1px solid var(--line-2); background: var(--card-bg);
   color: var(--black-suit); min-width: 26px; text-align: center; font-weight: 500; }
@@ -412,6 +413,7 @@ function renderGame() {
     range, el("span", { class: "note" }, "← → keys step")));
 
   const playBy = Object.fromEntries(trick.plays.map(p => [p.player, p.cards]));
+  const whyBy = Object.fromEntries(trick.plays.map(p => [p.player, p.why]));
   const seats = el("div", { class: "seats" });
   for (let p = 0; p < P; p++) {
     const team = p === g.declarer || (revealed && def.has(p)) ? "def" : (revealed ? "att" : "unk");
@@ -427,7 +429,8 @@ function renderGame() {
         trick.winner === p ? el("span", { class: "pill unk" }, "wins trick") : null,
         el("span", { class: "pts" }, won[p] + " pts")),
       el("div", { class: "played" }, el("span", { class: "lbl" }, order === 0 ? "leads" : `plays ${order + 1}${["", "", "nd", "rd"][order + 1] || "th"}`),
-        (playBy[p] || []).map(c => cardEl(c, tr, "big"))),
+        (playBy[p] || []).map(c => cardEl(c, tr, "big")),
+        whyBy[p] ? el("span", { class: "why" }, whyBy[p]) : null),
       el("div", { class: "note", style: "margin-bottom:4px" }, `${h.length} cards in hand · highlighted cards are played this trick`),
       handEl));
   }
@@ -447,7 +450,7 @@ function renderGame() {
     const by = Object.fromEntries(t.plays.map(p => [p.player, p.cards]));
     tb.append(el("tr", { class: j === k ? "cur" : "", onclick: () => { cur.step = j; renderGame(); } },
       el("td", { class: "mono" }, j + 1),
-      ...[...Array(P).keys()].map(p => el("td", { class: "l" }, el("span", { class: "cards" }, (by[p] || []).map(c => cardEl(c, tr, t.leader === p ? "" : ""))), t.leader === p ? el("span", { class: "note" }, " lead") : null)),
+      ...[...Array(P).keys()].map(p => el("td", { class: "l", title: (t.plays.find(x => x.player === p) || {}).why || "" }, el("span", { class: "cards" }, (by[p] || []).map(c => cardEl(c, tr, t.leader === p ? "" : ""))), t.leader === p ? el("span", { class: "note" }, " lead") : null)),
       el("td", {}, "P" + t.winner + (t.revealed.length ? " · friend!" : "")), el("td", { class: "mono" }, t.points)));
   });
   tl.append(tb);

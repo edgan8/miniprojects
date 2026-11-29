@@ -237,6 +237,7 @@ def play_game(cfg: Config, strategies, seed: int, record=True):
         t += 1
         order = [(leader + i) % P for i in range(P)]
         trick = []
+        reasons = []
         lead_cls = None
         best_i = 0
         for idx, p in enumerate(order):
@@ -259,6 +260,7 @@ def play_game(cfg: Config, strategies, seed: int, record=True):
                     pub.voids[p].add(lead_cls[2])
             hands[p] -= Counter(play)
             trick.append((p, list(play)))
+            reasons.append(getattr(strategies[p], "reason", None))
         winner = trick[best_i][0]
         pts = sum(cards_points(cs) for _, cs in trick)
         won_points[winner] += pts
@@ -274,7 +276,8 @@ def play_game(cfg: Config, strategies, seed: int, record=True):
                             pub.friends[ci] = p
                             revealed.append(p)
         if record:
-            tricks_log.append({"leader": leader, "plays": [{"player": p, "cards": cs} for p, cs in trick],
+            tricks_log.append({"leader": leader, "plays": [{"player": p, "cards": cs, "why": why}
+                                                           for (p, cs), why in zip(trick, reasons)],
                                "winner": winner, "points": pts, "lead_kind": lead_cls[0],
                                "revealed": revealed})
         leader = winner

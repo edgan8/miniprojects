@@ -61,27 +61,35 @@ by the "max pairs" rule above.
 ## Strategy (`GreedyStrategy`)
 
 The only state a player keeps is which cards have been played, which suits each player has shown out of,
-and which teams are known.
+and which teams are known. Every play in a game log records the rule that produced it (`why`), and the replay shows it.
+
+**Safe** means no opponent still to play can beat the play. Either it's the top card, pair or tractor still unseen
+and no opponent left is likely to trump it, or only partners are left to play.
+An opponent is likely to trump if they have shown out of the suit, or if the unseen cards of that suit
+(including the kitty) work out to fewer per hand than the lead needs.
 
 - **Bid:** take the best rank-card or joker-pair bid if it would give about 28% or more of the hand as trump.
 - **Kitty:** bury the weakest cards: non-trump before trump, non-point before point cards, lowest rank first.
-  It makes no attempt to void short suits.
 - **Friend call:** the first copy of the highest non-trump card (A, then K, …) that the declarer holds no copy of.
-  Among suits of that rank, prefer one the declarer still holds cards in, so it can lead into it.
-- **Friend holder:** plays or leads the called card at the first chance it gets, to reveal itself.
-  It only does this while its copy would still be the one that counts, including copies played earlier in the same trick.
-  Holding one copy of a 2-copy card does *not* make a player act as the friend.
-  Only a guaranteed friend (e.g. holding both copies of "first A♥") plays for the declarer before the reveal.
-- **Lead:**
-  - The declarer first leads its lowest card of the called suit, so the friend can win the trick and reveal itself.
-  - Lead the top unbeatable tractor, then pair, then single.
-  - Skip suits that an opponent could trump because they have shown out of them.
-  - Lead into a suit a known partner is void in.
-  - The defending side pulls trumps when it is long in trump.
-  - Otherwise lead a low card from the shortest suit.
-- **Follow:**
-  - If a partner is winning and is safe, add points.
-  - If an opponent is winning, beat them as cheaply as possible when the trick has points or the win is safe.
-    A low trump counts as safe when nobody left to play can trump over it.
-  - Otherwise play the lowest-value legal cards.
-  - Before the friend is revealed, unknown players are treated as opponents.
+  Among suits of that rank, prefer one the declarer still holds cards in.
+- **Teams:** holding one copy of a 2-copy called card doesn't make you the friend.
+  Only a guaranteed friend (e.g. holding both copies) plays for the declarer before the reveal,
+  and unknown players are treated as opponents.
+
+**Lead**, first rule that applies:
+1. A friend holder leads the called card (only while its copy would still be the one that counts).
+2. The declarer, while the friend is unrevealed, leads low in the called suit.
+3. Lead from strength: a sure winner. A top tractor beats a top pair, which beats a top single.
+   It must be in a suit opponents can't trump. Trump winners are led first only when the declarer's side is long
+   in trump (≥ 1/3 of the hand), to pull trumps.
+4. Lead low into a suit a partner has shown out of.
+5. Otherwise lead the lowest non-trump, non-point card.
+
+**Follow**, first rule that applies:
+1. A friend holder plays the called card if it's legal.
+2. If a partner is winning safely, add points: most points, cheapest cards.
+3. If a safe win is available and the trick has points, or the win costs no trump, take it,
+   capturing a point card with it where possible.
+4. If an opponent is winning, only unsafe wins are available, and 10 or more points are already in the trick,
+   contest with the cheapest point-free winner.
+5. Otherwise give the fewest points, using the cheapest cards.

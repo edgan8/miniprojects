@@ -168,17 +168,21 @@ class Knowledge:
                     return False
         return True
 
-    def ruff_risk(self, s, players):
-        """Could any of `players` (enemies) trump suit s?"""
-        if s == TRUMP:
+    def ruff_risk(self, s, players, n=1):
+        """Could any of `players` (opponents) trump a lead of n cards in suit s?
+        True if one has shown out of s, or if the unseen cards of s, spread
+        evenly over the unseen cards (other hands + kitty), give each player
+        fewer than n of them."""
+        if s == TRUMP or not players:
             return False
         voids = self.v.pub.voids
         for p in players:
             if s in voids[p] and TRUMP not in voids[p]:
                 return True
-        # suit nearly exhausted -> likely someone is void
-        remaining = sum(self.unseen[c] for c in self.trump.suit_cards[s])
-        return remaining < len(players)
+        unseen_s = sum(self.unseen[c] for c in self.trump.suit_cards[s])
+        total = sum(self.unseen.values())
+        per_hand = sum(self.v.hand.values())
+        return total == 0 or unseen_s * per_hand / total < n
 
 
 # ------------------------------------------------------------ strategies
@@ -248,99 +252,120 @@ class GreedyStrategy:
         return calls
 
     # ---- leading
+    #
+    # Rules, first match wins:
+    #   1. friend holder (before reveal): lead the called card
+    #   2. declarer (before reveal): lead low in the called suit, toward the friend
+    #   3. lead from strength: a sure winner (top tractor > top pair > top single)
+    #      in a suit no opponent can trump; trump winners only when the
+    #      declarer's side is long in trump (pulling trumps) or nothing else wins
+    #   4. lead low into a suit a partner is void in, so they can trump it
+    #   5. otherwise lose cheaply: lowest non-point, non-trump card
     def lead(self, view: View):
+        play, why = self._lead(view)
+        self.reason = why
+        return play
+
+    def _lead(self, view: View):
         kn = Knowledge(view)
         trump = kn.trump
         hand = view.hand
+        pub = view.pub
         fc = kn.friend_card_to_play()
         if fc:
-            return [fc]
+            return [fc], "reveal: lead the called card"
+        if view.me == pub.declarer:
+            for ci, (card, ordinal) in enumerate(pub.friend_calls):
+                if pub.friends[ci] is None:
+                    fs = [c for c, v in hand.items() if v > 0 and trump.eff(c) == card[0]]
+                    if fs:
+                        return [min(fs, key=lambda c: (points(c) > 0, trump.order(c)))], \
+                            "lead low toward the called card"
+
         suits = {trump.eff(c) for c, v in hand.items() if v > 0}
-        best = None  # (score, play)
         enemies = kn.enemies
         teammates = kn.team - {view.me}
         n_trump = sum(v for c, v in hand.items() if trump.eff(c) == TRUMP)
         total = sum(hand.values())
-        defending = view.me in kn.team and view.pub.declarer in kn.team
-        # declarer: lead toward the called card first so the friend can reveal
-        if view.me == view.pub.declarer:
-            for ci, (card, ordinal) in enumerate(view.pub.friend_calls):
-                if view.pub.friends[ci] is None:
-                    fs = [c for c, v in hand.items() if v > 0 and trump.eff(c) == card[0]]
-                    if fs:
-                        return [min(fs, key=lambda c: (points(c) > 0, trump.order(c)))]
+        pulling = pub.declarer in kn.team and n_trump * 3 >= total
 
-        def consider(score, play):
+        best = None  # (score, play, why)
+        def consider(score, play, why):
             nonlocal best
             if best is None or score > best[0]:
-                best = (score, play)
+                best = (score, play, why)
 
         for s in suits:
             sc = Counter({c: v for c, v in hand.items() if v > 0 and trump.eff(c) == s})
-            risky = kn.ruff_risk(s, enemies)
-            trump_pen = -25 if s == TRUMP else 0
-            if s == TRUMP and defending and n_trump * 3 >= total:
-                trump_pen = 5  # pull trumps when long in trump
+            risk = lambda n: s != TRUMP and kn.ruff_risk(s, enemies, n)
+            # non-trump winners first; trump winners rank above them only when pulling trumps
+            adj = 0 if s != TRUMP else (5 if pulling else -100)
+            tag = "pull trumps with a sure winner" if s == TRUMP and pulling else "lead a sure winner"
             for tr in longest_tractors(sc, trump, s):
                 play = [c for c in tr for _ in (0, 1)]
-                cls = classify(play, trump)
-                if kn.is_top(cls) and not risky:
-                    consider(100 + 10 * len(tr) + cards_points(play) + trump_pen, play)
+                if kn.is_top(classify(play, trump)) and not risk(len(play)):
+                    consider(300 + 10 * len(tr) + adj, play, tag + " (tractor)")
             for c in pairs_in(sc, trump, s):
-                cls = ("pair", 1, s, trump.order(c))
-                if kn.is_top(cls) and not risky:
-                    consider(80 + 2 * points(c) + trump_pen, [c, c])
+                if kn.is_top(("pair", 1, s, trump.order(c))) and not risk(2):
+                    consider(200 + points(c) + adj, [c, c], tag + " (pair)")
             for c in sc:
-                cls = ("single", 1, s, trump.order(c))
-                if kn.is_top(cls) and not risky:
-                    consider(60 + points(c) + trump_pen, [c])
-            # lead into a partner's void so they can ruff
-            if s != TRUMP and teammates:
-                if any(s in view.pub.voids[t] and TRUMP not in view.pub.voids[t] for t in teammates) \
-                        and not risky:
-                    low = min(sc.elements(), key=lambda c: (points(c) > 0, trump.order(c)))
-                    consider(50, [low])
-        if best:
-            return best[1]
-        # fallback: low card from shortest non-trump suit, avoiding points & pairs
+                if kn.is_top(("single", 1, s, trump.order(c))) and not risk(1):
+                    consider(100 + points(c) + adj, [c], tag)
+            if s != TRUMP and not risk(1) and any(s in pub.voids[t] and TRUMP not in pub.voids[t] for t in teammates):
+                low = min(sc.elements(), key=lambda c: (points(c) > 0, trump.order(c)))
+                consider(50, [low], "lead low into a partner's void")
+        if best and best[0] > 0:
+            return best[1], best[2]
         cards = expand(hand)
-        suit_len = Counter(trump.eff(c) for c in cards)
-        def key(c):
-            s = trump.eff(c)
-            return (s == TRUMP, points(c) > 0, hand[c] >= 2, suit_len[s], trump.order(c))
-        return [min(cards, key=key)]
+        low = min(cards, key=lambda c: (trump.eff(c) == TRUMP, points(c) > 0, hand[c] >= 2, trump.order(c)))
+        return [low], "no sure winner: lead low"
 
     # ---- following
+    #
+    # "safe" = no opponent still to play can beat it (it's the top remaining
+    # card/pair/tractor and nobody left has shown out of the suit, or only
+    # partners are left to play).
+    # Rules, first match wins:
+    #   1. friend holder (before reveal): play the called card if legal
+    #   2. partner winning safely: add points (most points, cheapest cards)
+    #   3. a safe win is available and (trick has points, or it costs no trump):
+    #      take it, capturing points with it where possible
+    #   4. an unsafe win is available and >=10 points are already on the table:
+    #      contest with the cheapest point-free winner
+    #   5. otherwise play low: fewest points, cheapest cards
     def follow(self, view: View):
+        play, why = self._follow(view)
+        self.reason = why
+        return play
+
+    def _follow(self, view: View):
         kn = Knowledge(view)
         trump = kn.trump
         lead = view.trick[0][1]
         lcls = classify(lead, trump)
         cands = follow_candidates(view.hand, lead, trump)
         if len(cands) == 1:
-            return cands[0]
+            return cands[0], "forced"
 
-        # current best
         best_i = 0
         for i in range(1, len(view.trick)):
             if beats(view.trick[i][1], view.trick[best_i][1], trump, lcls):
                 best_i = i
         winner, win_play = view.trick[best_i]
         trick_pts = sum(cards_points(cs) for _, cs in view.trick)
-        pos = len(view.trick)
-        remaining = view.order[pos + 1:]
+        remaining = view.order[len(view.trick) + 1:]
         rem_enemies = [p for p in remaining if p in kn.enemies]
 
         fc = kn.friend_card_to_play()
         if fc:
             for c in cands:
                 if fc in c:
-                    return c
+                    return c, "reveal: play the called card"
 
         def cost(play):
             return sum(30 * (trump.eff(c) == TRUMP) + trump.order(c) for c in play)
 
-        def secure(play):
+        def safe(play):
             if not rem_enemies:
                 return True
             cls = classify(play, trump)
@@ -348,41 +373,42 @@ class GreedyStrategy:
                 return False
             if cls[2] == TRUMP and lcls[2] != TRUMP:
                 # a ruff is safe if nobody left can over-ruff, or it's the top trump
-                return (not kn.ruff_risk(lcls[2], rem_enemies)) or kn.is_top(cls)
-            if not kn.is_top(cls):
-                return False
-            if cls[2] != TRUMP and kn.ruff_risk(lcls[2], rem_enemies):
-                return False
-            return True
+                return (not kn.ruff_risk(lcls[2], rem_enemies, len(lead))) or kn.is_top(cls)
+            return kn.is_top(cls) and not kn.ruff_risk(lcls[2], rem_enemies, len(lead))
 
-        if winner in kn.team:
-            if secure(win_play) and self.dump_points_to_partner:
-                return max(cands, key=lambda p: (cards_points(p), -cost(p)))
-            # partner may be overtaken: can I make it safe?
-            safe_wins = [p for p in cands if beats(p, win_play, trump, lcls) and secure(p)]
-            if safe_wins and trick_pts > 0:
-                return min(safe_wins, key=cost)
+        def low():
             return min(cands, key=lambda p: (cards_points(p), cost(p)))
 
+        only_partners = "only partners left to play" if not rem_enemies else "no opponent left can beat it"
+        if winner in kn.team and winner != view.me:
+            if safe(win_play) and self.dump_points_to_partner:
+                pick = max(cands, key=lambda p: (cards_points(p), -cost(p)))
+                return pick, f"partner P{winner} wins safely: add points"
         wins = [p for p in cands if beats(p, win_play, trump, lcls)]
-        if wins:
-            # prefer secure wins, then cheapest
-            sec = [p for p in wins if secure(p)]
-            pick = min(sec or wins, key=lambda p: (cost(p) - 3 * cards_points(p)))
-            total = trick_pts + cards_points(pick)
-            if sec and (total > 0 or cost(pick) < 30 * len(pick)):
-                return pick
-            if not sec and total >= 10:
-                return pick
-        return min(cands, key=lambda p: (cards_points(p), cost(p)))
+        safe_wins = [p for p in wins if safe(p)]
+        if safe_wins:
+            pick = min(safe_wins, key=lambda p: cost(p) - 3 * cards_points(p))
+            uses_trump = any(trump.eff(c) == TRUMP for c in pick) and lcls[2] != TRUMP
+            if trick_pts + cards_points(pick) > 0 or not uses_trump:
+                if winner in kn.team and trick_pts == 0 and cards_points(pick) == 0:
+                    pass  # partner is winning a pointless trick: don't waste a card
+                else:
+                    return pick, f"safe win ({only_partners})"
+        if winner not in kn.team and wins and trick_pts >= 10:
+            pick = min(wins, key=lambda p: (cards_points(p), cost(p)))
+            return pick, f"contest {trick_pts} pts with a cheap winner (not safe)"
+        if winner in kn.team:
+            return low(), f"partner P{winner} winning but not safe: give fewest points"
+        return low(), "can't win safely: give fewest points"
 
 
 class RandomStrategy(GreedyStrategy):
     """Baseline: random legal plays (keeps greedy bidding/kitty/friend logic)."""
     name = "random"
 
+    reason = "random play"
+
     def lead(self, view: View):
-        trump = view.pub.trump
         cards = expand(view.hand)
         c = self.rng.choice(cards)
         if view.hand[c] >= 2 and self.rng.random() < 0.5:
