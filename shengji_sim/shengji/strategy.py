@@ -125,14 +125,27 @@ class Knowledge:
             known = {f for f in pub.friends if f is not None}
             if v.me == pub.declarer or v.me in known:
                 team = {pub.declarer} | known
-            elif self.is_friend_candidate():
+            elif self.is_sure_friend():
                 team = {v.me, pub.declarer} | known
         return team, set(range(P)) - team
 
-    def is_friend_candidate(self):
+    def seen_now(self, ci):
+        """Copies of called card ci played so far, including earlier in this trick."""
+        card = self.v.pub.friend_calls[ci][0]
+        return self.v.pub.friend_seen[ci] + sum(cs.count(card) for _, cs in self.v.trick)
+
+    def is_sure_friend(self):
+        """True only if the called copy must be ours (e.g. we hold both copies of
+        'first A-hearts'). Merely holding one copy is not enough to know."""
         v, pub = self.v, self.v.pub
         for ci, (card, ordinal) in enumerate(pub.friend_calls):
-            if pub.friends[ci] is None and v.hand[card] > 0:
+            if pub.friends[ci] is not None:
+                continue
+            mine = v.hand[card]
+            seen = self.seen_now(ci)
+            need = ordinal - seen
+            others = pub.decks - seen - mine
+            if need >= 1 and mine >= need and others < need:
                 return True
         return False
 
@@ -141,7 +154,7 @@ class Knowledge:
         if v.me == pub.declarer:
             return None
         for ci, (card, ordinal) in enumerate(pub.friend_calls):
-            if pub.friends[ci] is None and v.hand[card] > 0 and pub.friend_seen[ci] + 1 == ordinal:
+            if pub.friends[ci] is None and v.hand[card] > 0 and self.seen_now(ci) + 1 == ordinal:
                 return card
         return None
 
@@ -207,7 +220,9 @@ class GreedyStrategy:
         def key(c):
             s = trump.eff(c)
             short_bonus = -15 if s != TRUMP and suit_len[s] <= 4 else 0
-            return ((s == TRUMP) * 200 + (points(c) > 0) * 40 + (hand[c] >= 2) * 30
+            r = int(c[1:]) if c not in JOKERS else 0
+            high = 300 if r == 14 else (60 if r == 13 else 0)  # never bury aces, avoid kings
+            return ((s == TRUMP) * 200 + (points(c) > 0) * 40 + (hand[c] >= 2) * 30 + high
                     + trump.order(c) * 2 + short_bonus + suit_len[s])
         return sorted(cards, key=key)[:k]
 
@@ -221,6 +236,9 @@ class GreedyStrategy:
             opts = [f"{s}{r}" for s in SUITS if s != trump.suit
                     and hand[f"{s}{r}"] == 0 and kc[f"{s}{r}"] == 0]
             self.rng.shuffle(opts)
+            # prefer a suit we still hold cards in, so we can lead toward the friend
+            held = lambda c: sum(v for x, v in hand.items() if v > 0 and trump.eff(x) == c[0])
+            opts.sort(key=lambda c: held(c) == 0)
             for c in opts:
                 calls.append((c, 1))
                 if len(calls) == n_friends:
@@ -249,7 +267,14 @@ class GreedyStrategy:
         teammates = kn.team - {view.me}
         n_trump = sum(v for c, v in hand.items() if trump.eff(c) == TRUMP)
         total = sum(hand.values())
-        defending = view.me in view.pub.defenders() or kn.is_friend_candidate()
+        defending = view.me in kn.team and view.pub.declarer in kn.team
+        # declarer: lead toward the called card first so the friend can reveal
+        if view.me == view.pub.declarer:
+            for ci, (card, ordinal) in enumerate(view.pub.friend_calls):
+                if view.pub.friends[ci] is None:
+                    fs = [c for c, v in hand.items() if v > 0 and trump.eff(c) == card[0]]
+                    if fs:
+                        return [min(fs, key=lambda c: (points(c) > 0, trump.order(c)))]
 
         def consider(score, play):
             nonlocal best
@@ -384,8 +409,9 @@ class VoidKittyStrategy(GreedyStrategy):
         suit_len = Counter(trump.eff(c) for c in cards)
         def key(c):
             s = trump.eff(c)
+            r = int(c[1:]) if c not in JOKERS else 0
             return ((s == TRUMP) * 1000 + suit_len[s] * 20 + (hand[c] >= 2) * 15
-                    + (trump.order(c) >= 11) * 40 + trump.order(c))
+                    + (r == 14) * 500 + (r == 13) * 40 + trump.order(c))
         return sorted(cards, key=key)[:k]
 
 

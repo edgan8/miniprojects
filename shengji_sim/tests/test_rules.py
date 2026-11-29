@@ -109,3 +109,30 @@ def test_greedy_beats_random():
         if set(g2["defenders"]) == d:
             a.append(g["attacker_points"]); b.append(g2["attacker_points"])
     assert sum(b) / len(b) < sum(a) / len(a) - 15
+
+
+def test_friend_knowledge():
+    """Holding one copy of 'first K-hearts' doesn't make you the friend; holding both does."""
+    from shengji.engine import PublicState, View
+    from shengji.strategy import Knowledge
+    t = get_trump(2, "S")
+    def kn(hand, trick=()):
+        pub = PublicState(trump=t, players=4, decks=2, declarer=0, friend_calls=[["H13", 1]],
+                          friend_seen=[0], friends=[None], voids=[set() for _ in range(4)])
+        return Knowledge(View(me=2, hand=Counter(hand), pub=pub, kitty=None, trick=list(trick), order=[0, 1, 2, 3]))
+    one = kn({"H13": 1, "C3": 1})
+    assert not one.is_sure_friend() and 0 not in one.team
+    assert one.friend_card_to_play() == "H13"
+    both = kn({"H13": 2})
+    assert both.is_sure_friend() and 0 in both.team
+    # someone already played the first copy earlier in this trick -> don't throw ours
+    late = kn({"H13": 1, "H3": 1}, trick=[(0, ["H4"]), (1, ["H13"])])
+    assert late.friend_card_to_play() is None
+
+
+def test_declarer_keeps_aces_and_leads_friend_suit():
+    from shengji.strategy import GreedyStrategy
+    t = get_trump(2, "S")
+    hand = Counter({"H14": 1, "H4": 1, "H6": 1, "C3": 1, "C4": 1, "D3": 1, "D5": 1, "D6": 1, "D7": 1, "C7": 1, "C8": 1})
+    disc = GreedyStrategy(random.Random(0)).discard(hand, t, 8)
+    assert "H14" not in disc

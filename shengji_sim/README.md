@@ -19,14 +19,14 @@ tests/               rule unit tests + whole-game invariants
 
 ```bash
 cd shengji_sim
-python simulate.py --games 20000 --players 4 5 --decks 2 --trump-rank 2 random \
+python simulate.py --games 20000 --players 4 5 --decks 2 --trump-rank 2 \
        --strategy greedy greedy-voidkitty random --keep 60
 python build_viewer_data.py            # writes viewer/data/
 cd viewer && python -m http.server     # open http://localhost:8000
 python -m pytest tests
 ```
 
-`simulate.py` options: `--players`, `--decks`, `--trump-rank` (a number or `random`),
+`simulate.py` options: `--players`, `--decks`, `--trump-rank` (a number or `random`; default 2),
 `--strategy`, `--kitty-mult` (`times2len` or `pow2`), `--games`, `--keep` (number
 of full logs kept), `--workers`. With pure Python one game takes about 4 ms per core.
 
@@ -65,10 +65,16 @@ and which teams are known.
 
 - **Bid:** take the best rank-card or joker-pair bid if it would give about 28% or more of the hand as trump.
 - **Kitty:** bury the weakest non-trump cards, preferring short suits and avoiding points and pairs.
-  `greedy-voidkitty` instead buries whole short suits, points included.
+  Aces are never buried and Kings rarely are.
+  `greedy-voidkitty` instead buries whole short suits, points included (Aces are still kept).
 - **Friend call:** the first copy of the highest non-trump card (A, then K, …) that the declarer holds no copy of.
+  Among suits of that rank, prefer one the declarer still holds cards in, so it can lead into it.
 - **Friend holder:** plays or leads the called card at the first chance it gets, to reveal itself.
+  It only does this while its copy would still be the one that counts, including copies played earlier in the same trick.
+  Holding one copy of a 2-copy card does *not* make a player act as the friend.
+  Only a guaranteed friend (e.g. holding both copies of "first A♥") plays for the declarer before the reveal.
 - **Lead:**
+  - The declarer first leads its lowest card of the called suit, so the friend can win the trick and reveal itself.
   - Lead the top unbeatable tractor, then pair, then single.
   - Skip suits that an opponent could trump because they have shown out of them.
   - Lead into a suit a known partner is void in.

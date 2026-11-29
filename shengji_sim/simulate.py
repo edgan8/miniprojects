@@ -111,7 +111,7 @@ def main():
     ap.add_argument("--games", type=int, default=5000)
     ap.add_argument("--players", type=int, nargs="+", default=[4, 5])
     ap.add_argument("--decks", type=int, nargs="+", default=[2])
-    ap.add_argument("--trump-rank", nargs="+", default=["2", "random"])
+    ap.add_argument("--trump-rank", nargs="+", default=["2"])
     ap.add_argument("--strategy", nargs="+", default=["greedy"])
     ap.add_argument("--kitty-mult", nargs="+", default=["times2len"])
     ap.add_argument("--keep", type=int, default=100, help="full game logs kept per condition")
