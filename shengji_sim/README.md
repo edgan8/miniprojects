@@ -60,8 +60,16 @@ by the "max pairs" rule above.
 
 ## Strategy (`GreedyStrategy`)
 
-The only state a player keeps is which cards have been played, which suits each player has shown out of,
-and which teams are known. Every play in a game log records the rule that produced it (`why`), and the replay shows it.
+**Player memory** (`engine.Memory`) is deliberately small:
+- the set of played cards (copies of each card played), without who played them or when
+- the suits each player has shown out of
+- public team information: the declarer, the friend call, and revealed friends
+- the declarer also knows the kitty it buried
+
+Within a trick, players also see the cards played so far in that trick.
+Unseen cards are 2 × decks minus played cards, minus my hand, and for the declarer minus the kitty.
+For everyone else, the unseen cards include the 8 kitty cards, which is why the "could an opponent trump this?"
+estimate spreads unseen suit cards over the other hands *and* the kitty. Every play in a game log records the rule that produced it (`why`), and the replay shows it.
 
 **Safe** means no opponent still to play can beat the play. Either it's the top card, pair or tractor still unseen
 and no opponent left is likely to trump it, or only partners are left to play.

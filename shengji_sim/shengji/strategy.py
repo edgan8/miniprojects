@@ -132,7 +132,7 @@ class Knowledge:
     def seen_now(self, ci):
         """Copies of called card ci played so far, including earlier in this trick."""
         card = self.v.pub.friend_calls[ci][0]
-        return self.v.pub.friend_seen[ci] + sum(cs.count(card) for _, cs in self.v.trick)
+        return self.v.pub.played[card] + sum(cs.count(card) for _, cs in self.v.trick)
 
     def is_sure_friend(self):
         """True only if the called copy must be ours (e.g. we hold both copies of

@@ -113,12 +113,12 @@ def test_greedy_beats_random():
 
 def test_friend_knowledge():
     """Holding one copy of 'first K-hearts' doesn't make you the friend; holding both does."""
-    from shengji.engine import PublicState, View
+    from shengji.engine import Memory, View
     from shengji.strategy import Knowledge
     t = get_trump(2, "S")
     def kn(hand, trick=()):
-        pub = PublicState(trump=t, players=4, decks=2, declarer=0, friend_calls=[["H13", 1]],
-                          friend_seen=[0], friends=[None], voids=[set() for _ in range(4)])
+        pub = Memory(trump=t, players=4, decks=2, declarer=0, friend_calls=[["H13", 1]],
+                     friends=[None], voids=[set() for _ in range(4)])
         return Knowledge(View(me=2, hand=Counter(hand), pub=pub, kitty=None, trick=list(trick), order=[0, 1, 2, 3]))
     one = kn({"H13": 1, "C3": 1})
     assert not one.is_sure_friend() and 0 not in one.team
@@ -136,3 +136,12 @@ def test_declarer_keeps_aces_and_leads_friend_suit():
     hand = Counter({"H14": 1, "H4": 1, "H6": 1, "C3": 1, "C4": 1, "D3": 1, "D5": 1, "D6": 1, "D7": 1, "C7": 1, "C8": 1})
     disc = GreedyStrategy(random.Random(0)).discard(hand, t, 8)
     assert "H14" not in disc
+
+
+def test_player_memory_is_minimal():
+    """Players remember only played cards, voids and public team info - no trick history."""
+    import dataclasses
+    from shengji.engine import Memory, View
+    assert {f.name for f in dataclasses.fields(Memory)} == {
+        "trump", "players", "decks", "declarer", "friend_calls", "friends", "played", "voids"}
+    assert {f.name for f in dataclasses.fields(View)} == {"me", "hand", "pub", "kitty", "trick", "order"}

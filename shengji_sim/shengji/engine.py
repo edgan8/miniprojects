@@ -39,18 +39,19 @@ class Config:
 
 
 @dataclass
-class PublicState:
+class Memory:
+    """Everything a player remembers between tricks. Deliberately small:
+    which cards have been played (not who played them or when), which suits
+    each player has shown out of, and the public team information.
+    The declarer additionally sees the kitty (passed separately in View)."""
     trump: Trump
     players: int
     decks: int
     declarer: int
-    friend_calls: list            # list of [card, ordinal]
-    friend_seen: list             # copies seen so far per call
+    friend_calls: list            # [[card, ordinal]] announced by the declarer
     friends: list                 # revealed friend player ids (None until revealed)
-    played: Counter = field(default_factory=Counter)
-    voids: list = field(default_factory=list)  # per player set of effective suits
-    trick_no: int = 0
-    tricks_total: int = 0
+    played: Counter = field(default_factory=Counter)   # card -> copies played so far
+    voids: list = field(default_factory=list)          # per player: set of suits shown out of
 
     def defenders(self):
         d = {self.declarer}
@@ -66,7 +67,7 @@ class View:
     """What a single player sees when it must act."""
     me: int
     hand: Counter
-    pub: PublicState
+    pub: Memory
     kitty: list | None            # only for the declarer
     trick: list                   # [(player, cards)] already played this trick
     order: list                   # play order for this trick (player ids)
@@ -221,10 +222,10 @@ def play_game(cfg: Config, strategies, seed: int, record=True):
         assert card not in JOKERS and int(card[1:]) != trank, "cannot call trump-rank/joker"
     log["friend_calls"] = [{"card": c, "ordinal": o} for c, o in calls]
 
-    pub = PublicState(trump=trump, players=P, decks=cfg.decks, declarer=declarer,
-                      friend_calls=[list(c) for c in calls], friend_seen=[0] * len(calls),
-                      friends=[None] * len(calls), voids=[set() for _ in range(P)],
-                      tricks_total=hand_size)
+    pub = Memory(trump=trump, players=P, decks=cfg.decks, declarer=declarer,
+                 friend_calls=[list(c) for c in calls], friends=[None] * len(calls),
+                 voids=[set() for _ in range(P)])
+    friend_seen = [0] * len(calls)  # engine bookkeeping, not shown to players
 
     won_points = [0] * P
     tricks_log = []
@@ -233,7 +234,6 @@ def play_game(cfg: Config, strategies, seed: int, record=True):
     last_winner = None
     t = 0
     while sum(hands[leader].values()) > 0:
-        pub.trick_no = t
         t += 1
         order = [(leader + i) % P for i in range(P)]
         trick = []
@@ -271,8 +271,8 @@ def play_game(cfg: Config, strategies, seed: int, record=True):
             for ci, (card, ordinal) in enumerate(pub.friend_calls):
                 for c in cs:
                     if c == card and pub.friends[ci] is None:
-                        pub.friend_seen[ci] += 1
-                        if pub.friend_seen[ci] == ordinal:
+                        friend_seen[ci] += 1
+                        if friend_seen[ci] == ordinal:
                             pub.friends[ci] = p
                             revealed.append(p)
         if record:
