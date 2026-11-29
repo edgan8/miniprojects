@@ -282,7 +282,7 @@ class GreedyStrategy:
                         return [min(fs, key=lambda c: (points(c) > 0, trump.order(c)))], \
                             "lead low toward the called card"
 
-        suits = {trump.eff(c) for c, v in hand.items() if v > 0}
+        suits = sorted({trump.eff(c) for c, v in hand.items() if v > 0})  # sorted: deterministic tie-breaks
         enemies = kn.enemies
         teammates = kn.team - {view.me}
         n_trump = sum(v for c, v in hand.items() if trump.eff(c) == TRUMP)
