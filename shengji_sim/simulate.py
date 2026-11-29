@@ -43,6 +43,7 @@ def _run_chunk(args):
             "rank": g["trump"]["rank"],
             "nt": g["trump"]["suit"] is None,
             "bid_count": g["bid"]["count"],
+            "bid_len": g["bid"]["length"],
             "reveal": g["friend_reveal_trick"],
         })
         if seed in keep_seeds:
@@ -89,8 +90,8 @@ def summarize(rows, step):
     }
 
 
-def run_condition(players, decks, trump_rank, strategy, games, keep, workers, kitty_mult):
-    cfg_kw = dict(players=players, decks=decks, trump_rank=trump_rank, kitty_multiplier=kitty_mult)
+def run_condition(players, decks, trump_rank, strategy, games, keep, workers, kitty_mult, bidding):
+    cfg_kw = dict(players=players, decks=decks, trump_rank=trump_rank, kitty_multiplier=kitty_mult, bidding=bidding)
     cfg = Config(**cfg_kw)
     _, _, step = cfg.resolved()
     seeds = list(range(games))
@@ -102,7 +103,8 @@ def run_condition(players, decks, trump_rank, strategy, games, keep, workers, ki
         for r, f in pool.imap(_run_chunk, jobs):
             rows += r
             full += f
-    label = f"{players}p_{decks}d_rank{trump_rank}_{strategy}" + ("" if kitty_mult == "times2len" else f"_{kitty_mult}")
+    label = (f"{players}p_{decks}d_rank{trump_rank}_{strategy}_bid-{bidding}"
+             + ("" if kitty_mult == "times2len" else f"_{kitty_mult}"))
     return label, cfg_kw, step, rows, full
 
 
@@ -114,6 +116,7 @@ def main():
     ap.add_argument("--trump-rank", nargs="+", default=["2"])
     ap.add_argument("--strategy", nargs="+", default=["greedy"])
     ap.add_argument("--kitty-mult", nargs="+", default=["times2len"])
+    ap.add_argument("--bidding", nargs="+", default=["longest"], choices=["longest", "rankcount"])
     ap.add_argument("--keep", type=int, default=100, help="full game logs kept per condition")
     ap.add_argument("--workers", type=int, default=os.cpu_count() or 2)
     ap.add_argument("--out", default="results")
@@ -121,23 +124,23 @@ def main():
     os.makedirs(a.out, exist_ok=True)
 
     summary = {"generated": time.strftime("%Y-%m-%d %H:%M:%S"), "conditions": []}
-    print(f"{'condition':34s} {'n':>6s} {'mean':>6s} {'sd':>5s} {'med':>4s} {'P(att>=80)':>10s} {'fair T':>6s} {'kitty+':>6s}")
+    print(f"{'condition':46s} {'n':>6s} {'mean':>6s} {'sd':>5s} {'med':>4s} {'P(att>=80)':>10s} {'fair T':>6s} {'kitty+':>6s}")
     for strategy in a.strategy:
         for decks in a.decks:
             for players in a.players:
                 for tr in a.trump_rank:
-                    for km in a.kitty_mult:
+                    for km, bidding in [(k, b) for k in a.kitty_mult for b in a.bidding]:
                         tr_v = tr if tr == "random" else int(tr)
                         t0 = time.time()
                         label, cfg_kw, step, rows, full = run_condition(
-                            players, decks, tr_v, strategy, a.games, a.keep, a.workers, km)
+                            players, decks, tr_v, strategy, a.games, a.keep, a.workers, km, bidding)
                         s = summarize(rows, step)
                         cond = {"label": label, "config": cfg_kw, "strategy": strategy, "step": step,
                                 "stats": s, "rows": rows, "games_file": f"games_{label}.json"}
                         summary["conditions"].append(cond)
                         with open(os.path.join(a.out, cond["games_file"]), "w") as f:
                             json.dump(full, f)
-                        print(f"{label:34s} {s['n']:6d} {s['mean']:6.1f} {s['sd']:5.1f} {s['quantiles']['0.5']:4d} "
+                        print(f"{label:46s} {s['n']:6d} {s['mean']:6.1f} {s['sd']:5.1f} {s['quantiles']['0.5']:4d} "
                               f"{s['p_attackers_win_default']:10.3f} {s['fair_threshold']:6d} {s['mean_kitty_bonus']:6.1f}"
                               f"   ({time.time() - t0:.1f}s)")
     with open(os.path.join(a.out, "summary.json"), "w") as f:

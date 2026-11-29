@@ -224,7 +224,8 @@ function cardEl(c, tr, cls = "") {
 }
 const cardName = c => c === "SJ" ? "small joker" : c === "BJ" ? "big joker" : (RN[+c.slice(1)] || c.slice(1)) + SUITSYM[c[0]];
 const ord = n => ["first","second","third","fourth"][n - 1] || n + "th";
-const condName = c => `${c.config.players} players · ${c.config.decks} decks · ${c.config.trump_rank === "random" ? "random trump rank" : "trump rank " + c.config.trump_rank} · ${c.strategy}`;
+const BIDNAME = { longest: "longest-suit bidding", rankcount: "rank-card bidding (allows no-trump)" };
+const condName = c => `${c.config.players} players · ${c.config.decks} decks · ${c.config.trump_rank === "random" ? "random trump rank" : "trump rank " + c.config.trump_rank} · ${c.strategy} · ${BIDNAME[c.config.bidding || "rankcount"]}`;
 
 // ---------- distributions
 function renderStats() {
@@ -292,7 +293,7 @@ function renderSurv() {
     tip.innerHTML = ""; tip.append(el("div", { class: "mono" }, `T = ${T}`));
     sel.forEach((i, k) => { const p = SUMMARY.conditions[i].stats.survival[T];
       dots[k].setAttribute("cx", x(T)); dots[k].setAttribute("cy", y(p)); dots[k].setAttribute("visibility", "visible");
-      tip.append(el("div", { class: "row" }, el("span", {}, el("span", { class: "sw", style: `display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;background:var(${SER[i % 8]})` }), `${SUMMARY.conditions[i].config.players}p · ${SUMMARY.conditions[i].config.trump_rank === "random" ? "rand" : "rank " + SUMMARY.conditions[i].config.trump_rank} · ${SUMMARY.conditions[i].strategy}`), el("b", { class: "mono" }, pct(p)))); });
+      tip.append(el("div", { class: "row" }, el("span", {}, el("span", { class: "sw", style: `display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;background:var(${SER[i % 8]})` }), `${SUMMARY.conditions[i].config.players}p · ${SUMMARY.conditions[i].strategy} · ${SUMMARY.conditions[i].config.bidding === "longest" ? "longest suit" : "rank cards"}`), el("b", { class: "mono" }, pct(p)))); });
     tip.hidden = false;
     const px = (x(T) / W) * r.width; tip.style.left = Math.min(px + 12, r.width - tip.offsetWidth) + "px"; tip.style.top = "8px";
   });
@@ -371,6 +372,9 @@ function renderGame() {
   const g = cur.game; const host = $("game"); host.innerHTML = "";
   if (!g) { host.append(el("div", { class: "empty" }, "Pick a game to replay it.")); return; }
   const tr = makeTrump(g.trump); const P = g.config.players; const N = g.tricks.length;
+  const bidOf = Object.fromEntries(g.bids.map(b => [b.player, b]));
+  const bidText = b => !b ? "no bid" : b.length != null ? `${b.length} ${SUITSYM[b.card[0]]} (${b.count}× ${cardName(b.card)})`
+    : b.card === "SJ" || b.card === "BJ" ? `${b.count}× ${b.card === "SJ" ? "small" : "big"} joker` : `${b.count}× ${cardName(b.card)}`;
   const k = Math.max(0, Math.min(N - 1, cur.step)); cur.step = k;
   const trick = g.tricks[k];
   const revealed = g.friend_reveal_trick != null && k >= g.friend_reveal_trick;
@@ -386,7 +390,12 @@ function renderGame() {
   const defPts = [...def].reduce((s, p) => s + won[p], 0);
 
   const fc = g.friend_calls.map(f => `${ord(f.ordinal)} ${cardName(f.card)}`).join(", ");
-  const bid = g.bid.card === "SJ" || g.bid.card === "BJ" ? `pair of ${g.bid.card === "SJ" ? "small" : "big"} jokers` : `${g.bid.count === 2 ? "pair of" : "one"} ${cardName(g.bid.card)}`;
+  const bid = g.bid.card === "SJ" || g.bid.card === "BJ" ? `pair of ${g.bid.card === "SJ" ? "small" : "big"} jokers`
+    : g.bid.length != null ? `${g.bid.length} ${SUITSYM[g.bid.card[0]]} incl. ${g.bid.count === 2 ? "both" : "one"} ${cardName(g.bid.card)}`
+    : `${g.bid.count === 2 ? "pair of" : "one"} ${cardName(g.bid.card)}`;
+  host.append(el("p", { class: "note", style: "margin:0 0 10px" },
+    el("b", {}, "Sealed bids "), "(hidden from players; only the declarer and trump are announced): ",
+    [...Array(P).keys()].map(p => `P${p}: ${bidText(bidOf[p])}`).join(" · ")));
   host.append(el("div", { class: "meta" },
     el("div", {}, el("div", { class: "k" }, "Seed"), el("div", { class: "v mono" }, "#" + g.seed)),
     el("div", {}, el("div", { class: "k" }, "Trump"), el("div", { class: "v" }, g.trump.label)),

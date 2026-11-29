@@ -9,11 +9,21 @@ import statistics
 
 
 def breakdown(rows, key):
+    """key(row) -> (sort_value, label). Groups are listed in sort_value order."""
     groups = {}
     for r in rows:
-        groups.setdefault(str(key(r)), []).append(r["att"])
-    return {k: {"n": len(v), "mean": round(statistics.fmean(v), 1),
-                "p80": round(sum(x >= 80 for x in v) / len(v), 3)} for k, v in sorted(groups.items())}
+        groups.setdefault(key(r), []).append(r["att"])
+    return {lab: {"n": len(v), "mean": round(statistics.fmean(v), 1),
+                  "p80": round(sum(x >= 80 for x in v) / len(v), 3)} for (_, lab), v in sorted(groups.items())}
+
+
+def suit_len_bucket(r):
+    n = r["bid_len"]
+    if n <= 7:
+        return (7, "trump suit ≤ 7 cards (incl. rank cards of that suit)")
+    if n >= 11:
+        return (11, "trump suit ≥ 11 cards")
+    return (n, f"trump suit {n} cards")
 
 
 def main():
@@ -29,8 +39,10 @@ def main():
         rows = c["rows"]
         c2 = {k: v for k, v in c.items() if k != "rows"}
         c2["breakdown"] = {
-            "bid": breakdown(rows, lambda r: "no-trump" if r["nt"] else ("pair bid" if r["bid_count"] >= 2 else "single bid")),
-            "kitty_bonus": breakdown(rows, lambda r: "kitty bonus" if r["kitty_bonus"] > 0 else "no bonus"),
+            "bid": (breakdown(rows, suit_len_bucket) if rows[0].get("bid_len") is not None else
+                    breakdown(rows, lambda r: (0, "no-trump") if r["nt"] else
+                              ((1, "pair bid") if r["bid_count"] >= 2 else (2, "single bid")))),
+            "kitty_bonus": breakdown(rows, lambda r: (0, "kitty bonus") if r["kitty_bonus"] > 0 else (1, "no bonus")),
         }
         games = json.load(open(os.path.join(a.results, c["games_file"])))[: a.games_per_condition]
         c2["games_file"] = f"games_{c['label']}.json"

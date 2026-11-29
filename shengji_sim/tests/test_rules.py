@@ -139,9 +139,28 @@ def test_declarer_keeps_aces_and_leads_friend_suit():
 
 
 def test_player_memory_is_minimal():
-    """Players remember only played cards, voids and public team info - no trick history."""
+    """Players remember only played cards, voids and public team info - no trick history,
+    and no bids (bidding is sealed: only the declarer and trump become public)."""
     import dataclasses
     from shengji.engine import Memory, View
     assert {f.name for f in dataclasses.fields(Memory)} == {
         "trump", "players", "decks", "declarer", "friend_calls", "friends", "played", "voids"}
     assert {f.name for f in dataclasses.fields(View)} == {"me", "hand", "pub", "kitty", "trick", "order"}
+
+
+def test_longest_suit_bidding():
+    from shengji.strategy import GreedyStrategy
+    st = GreedyStrategy(random.Random(0))
+    # long spades but no 2 of spades -> can only bid hearts (holds 2H)
+    hand = Counter({"S3": 1, "S4": 1, "S5": 1, "S6": 1, "S7": 1, "H2": 1, "H9": 1, "SJ": 2})
+    assert st.choose_long_bid(hand, 2) == (2, 1, "H2")
+    hand = Counter({"S2": 2, "S9": 1, "D2": 1, "D3": 1, "D4": 1})
+    assert st.choose_long_bid(hand, 2) == (3, 1, "D2") or st.choose_long_bid(hand, 2) == (3, 2, "S2")
+    assert st.choose_long_bid(hand, 2) == (3, 2, "S2")  # tie on length -> more rank cards
+    assert st.choose_long_bid(Counter({"S3": 3, "BJ": 2}), 2) is None
+    # whole games never produce no-trump under 'longest'
+    for seed in range(100):
+        g = play_game(Config(players=5), [GreedyStrategy(random.Random(seed + i)) for i in range(5)], seed)
+        assert g["trump"]["suit"] is not None
+        lens = [b["length"] for b in g["bids"]]
+        assert g["bid"]["length"] == max(lens)

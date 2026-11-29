@@ -25,6 +25,8 @@ class Config:
     num_friends: int | None = None     # None -> players//2 - 1 (min 1)
     kitty_multiplier: str = "times2len"  # 'times2len' (2x largest component) or 'pow2'
     step: int | None = None            # level step for outcome table (20 per deck)
+    bidding: str = "longest"           # 'longest': longest suit holding a trump-rank card wins
+                                       # 'rankcount': most rank cards / joker pair (allows no-trump)
 
     def resolved(self):
         k = self.kitty_size
@@ -175,6 +177,15 @@ def play_game(cfg: Config, strategies, seed: int, record=True):
             hands[(start + i) % P][c] += 1
         kitty = deck[hand_size * P:]
         bids = []
+        if cfg.bidding == "longest":
+            # bid = (suit length, # trump-rank cards of that suit, card); needs >=1 rank card
+            for p in range(P):
+                b = strategies[p].choose_long_bid(hands[p], trank)
+                if b is not None:
+                    bids.append((p, b))
+            if bids:
+                break
+            continue
         for p in range(P):
             b = strategies[p].choose_bid(hands[p], trank, hand_size)
             if b is not None:
@@ -188,20 +199,28 @@ def play_game(cfg: Config, strategies, seed: int, record=True):
             break
     else:
         raise RuntimeError("could not find a bid")
-    ties = {p: rng.random() for p, _ in bids}
-    declarer, (bcount, bcard) = max(bids, key=lambda pb: bid_key(pb[1], ties[pb[0]]))
+    if cfg.bidding == "longest":
+        # longest suit, then more rank cards, then earlier in draw order
+        declarer, (blen, bcount, bcard) = max(bids, key=lambda pb: (pb[1][0], pb[1][1], -((pb[0] - start) % P)))
+        bid_log = [{"player": p, "length": b[0], "count": b[1], "card": b[2]} for p, b in bids]
+    else:
+        ties = {p: rng.random() for p, _ in bids}
+        declarer, (bcount, bcard) = max(bids, key=lambda pb: bid_key(pb[1], ties[pb[0]]))
+        blen = None
+        bid_log = [{"player": p, "count": b[0], "card": b[1]} for p, b in bids]
     tsuit = None if bcard in JOKERS else bcard[0]
     trump = get_trump(trank, tsuit)
 
     log = {
         "seed": seed,
         "config": {"players": P, "decks": cfg.decks, "kitty_size": kitty_size,
-                   "num_friends": n_friends, "step": step, "kitty_multiplier": cfg.kitty_multiplier},
+                   "num_friends": n_friends, "step": step, "kitty_multiplier": cfg.kitty_multiplier,
+                   "bidding": cfg.bidding},
         "strategies": [s.name for s in strategies],
         "trump": trump.to_json(),
-        "bids": [{"player": p, "count": b[0], "card": b[1]} for p, b in bids],
+        "bids": bid_log,
         "declarer": declarer,
-        "bid": {"count": bcount, "card": bcard},
+        "bid": {"count": bcount, "card": bcard, "length": blen},
         "initial_hands": [sorted(h.elements(), key=lambda c: (trump.eff(c), trump.order(c))) for h in hands],
         "kitty_original": list(kitty),
     }

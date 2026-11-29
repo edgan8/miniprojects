@@ -217,6 +217,17 @@ class GreedyStrategy:
             return None
         return (cnt, card)
 
+    def choose_long_bid(self, hand: Counter, trank: int):
+        """Bid the longest suit in which we hold a trump-rank card.
+        Returns (suit length, # rank cards of that suit, rank card) or None."""
+        opts = []
+        for s in SUITS:
+            c = f"{s}{trank}"
+            if hand[c] > 0:
+                length = sum(v for x, v in hand.items() if x not in JOKERS and x[0] == s)
+                opts.append((length, hand[c], c))
+        return max(opts) if opts else None
+
     # ---- kitty
     def discard(self, hand: Counter, trump: Trump, k: int):
         """Bury the weakest cards: non-trump before trump, non-point before point

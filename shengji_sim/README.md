@@ -20,7 +20,7 @@ tests/               rule unit tests + whole-game invariants
 ```bash
 cd shengji_sim
 python simulate.py --games 20000 --players 4 5 --decks 2 --trump-rank 2 \
-       --strategy greedy random --keep 60
+       --strategy greedy random --bidding longest rankcount --keep 60
 python build_viewer_data.py            # writes viewer/data/
 cd viewer && python -m http.server     # open http://localhost:8000
 python -m pytest tests
@@ -76,7 +76,13 @@ and no opponent left is likely to trump it, or only partners are left to play.
 An opponent is likely to trump if they have shown out of the suit, or if the unseen cards of that suit
 (including the kitty) work out to fewer per hand than the lead needs.
 
-- **Bid:** take the best rank-card or joker-pair bid if it would give about 28% or more of the hand as trump.
+- **Bid** (sealed: players never see each other's bids, only the resulting declarer and trump suit).
+  The default, `--bidding longest`: each player bids their longest suit among the suits where they hold a trump-rank card,
+  as (suit length, number of rank cards of that suit). The longest suit wins, then more rank cards, then earlier draw order.
+  No-trump never occurs. This stands in for "longer suits bid more and win more"; the length acts as a crude
+  "points I expect to win" bid.
+  The old rule, `--bidding rankcount`: the most identical rank cards wins, and a joker pair (= no-trump) beats a rank pair.
+  A player bids only if it would give about 28% or more of the hand as trump.
 - **Kitty:** bury the weakest cards: non-trump before trump, non-point before point cards, lowest rank first.
 - **Friend call:** the first copy of the highest non-trump card (A, then K, …) that the declarer holds no copy of.
   Among suits of that rank, prefer one the declarer still holds cards in.
